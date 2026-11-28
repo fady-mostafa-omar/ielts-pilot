@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { Confetti, Donut, Hourglass, LevelChart, SkillBar, WeekBars, type DayBar } from "../charts";
 import { useI18n } from "../i18n";
+import { JourneyMap } from "./Journey";
 import { Icon, type IconName, SKILL_STYLE, SkillBadge } from "../icons";
 import {
   CATEGORY_COLOR,
@@ -172,7 +173,7 @@ export function HomeScreen(props: {
             {profile.display_name ? ` ${t("greet_name", { name: profile.display_name })}` : ""}
           </h1>
           <p className="muted row">
-            <Icon name="flag" color="#1D4ED8" />
+            <Icon name="flag" color="#12806A" />
             {examDays === null ? (
               <span>{t("home_no_exam")}</span>
             ) : examDays === 0 ? (
@@ -224,7 +225,7 @@ export function HomeScreen(props: {
         <section className="hero hero-home">
           <div className="hero-main">
             <span className="hero-kicker">
-              <Icon name="route" color="#FFFFFF" /> {t("hero_kicker")}
+              <Icon name="route" color="#F5C542" /> {t("hero_kicker")}
               {(data.summary?.streak_days ?? 0) > 0 && (
                 <span className="streak">
                   <Icon name="flame" size={16} color="#FDBA74" />
@@ -270,7 +271,8 @@ export function HomeScreen(props: {
           <div className="hero-actions">
             {upNext && (
               <button className="btn hero-btn" onClick={props.onContinue}>
-                <Icon name="play" size={16} /> {t("continue_learning")}
+                {t("continue_learning")}{" "}
+                <Icon name="arrowLeft" size={18} strokeWidth={2.6} className="flip-ltr" />
               </button>
             )}
             {!upNext && outcome.short.length > 0 && (
@@ -290,6 +292,8 @@ export function HomeScreen(props: {
           </div>
         </section>
       )}
+
+      {data?.summary && <JourneyMap summary={data.summary} />}
 
       {data?.achievements && <AchievementStrip a={data.achievements} />}
 
@@ -410,7 +414,7 @@ export function HomeScreen(props: {
         <article className="card">
           <div className="card-head">
             <h2 className="row">
-              <Icon name="calendar" color="#1D4ED8" /> {t("home_week_title")}
+              <Icon name="calendar" color="#12806A" /> {t("home_week_title")}
             </h2>
             <span className="muted small" dir="ltr">
               {formatHM(weekDone)} / {formatHM(target * profile.study_days_per_week)}

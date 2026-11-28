@@ -47,7 +47,7 @@ export function RestartCard(props: {
     <section className={`card stack restart-card${open ? " open" : ""}`} id="restart">
       <div className="card-head">
         <h2 className="row">
-          <Icon name="reload" color="#1D4ED8" /> {t("restart_title")}
+          <Icon name="reload" color="#12806A" /> {t("restart_title")}
         </h2>
         {!open && (
           <button className="btn small" onClick={() => setOpen(true)}>

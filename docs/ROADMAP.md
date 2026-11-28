@@ -233,7 +233,18 @@ The owner's screenshot showed Daily English Listening (DLK-11) opening the old p
 - [x] «تقدّمي»: every kind of work as "done of total" with a bar (migration 0013)
 - [x] v0.0.17 published (2026-11-05): Windows and Linux CI green, the .deb installed and started on Ubuntu 22.04 and 24.04
 
-## v0.0.18 — Exam warm-ups in the development hour (approved 2026-11-05)
+## v0.0.18 — The reference's colours, the journey map, what the app holds (D-049)
+- [x] White kept; teal and yellow accents (owner, 2026-11-28); green logo and app icons
+- [x] «خريطة رحلتك» on the home page; the continue button with an arrow
+- [x] «إيه اللي في البرنامج» on the library page, with the library's own numbers
+- [ ] v0.0.18 published
+
+## Next (agreed 2026-11-28, in this order)
+- **v0.0.19 — the labs:** writing and speaking from day one on a ladder (stages A, B, C, then the exam in full), one question at a time, ROM and the three tenses in speaking, the book's paragraph plans in writing, the tutor's opening message carries the learner's level, stage, this week's study and most repeated mistakes; the phrase-video task only on as many days as there are videos; no task repeats by accident (checked over a whole plan). Approximate marks in the warm-ups, never counted as a level
+- **v0.0.20 — from the book:** «اعرف امتحانك» and a first-day task; reading and listening cards before tests; a passage timer for reading by target band; Task 1 trend words; the spaced-repetition explainer
+- **v0.0.21 — follow-up:** a daily reminder; a weekly report as PDF with a short text to send to someone who follows the learner up
+
+## v0.0.18 (old plan, folded into v0.0.19) — Exam warm-ups in the development hour (approved 2026-11-05)
 - The 5-minute writing and 5-minute speaking of the development hour become warm-ups in the exam's own format, simpler at first and closer to the exam every few weeks: stage A (first half of the development weeks), B (second half), C (exam weeks), as in docs/research/labs_pdf_progress_plan.md §6; each says which exam part it warms up for. Same times; the phrase videos stay a task of their own
 
 ## Sprint 4 — Exam preparation and progress · v0.1

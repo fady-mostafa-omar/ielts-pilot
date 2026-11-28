@@ -85,7 +85,7 @@ export function Feasibility(props: {
         )}
         {e.earliest_exam_date && props.onExamDate && (
           <button className="option" onClick={() => props.onExamDate?.(e.earliest_exam_date!)}>
-            <Icon name="calendar" color="#1D4ED8" />
+            <Icon name="calendar" color="#12806A" />
             <span>{t("plan_opt_date", { date: formatDate(e.earliest_exam_date) })}</span>
           </button>
         )}
@@ -319,7 +319,8 @@ export function PlanScreen(props: {
               <TaskList tasks={todayTasks} />
               {doneTasks < todayTasks.length && (
                 <button className="btn primary big-btn self-start" onClick={props.onContinue}>
-                  <Icon name="play" size={14} /> {t("continue_learning")}
+                  {t("continue_learning")}{" "}
+                  <Icon name="arrowLeft" size={16} strokeWidth={2.6} className="flip-ltr" />
                 </button>
               )}
             </>
@@ -430,7 +431,7 @@ function WeeksStrip(props: { plan: WeekPlan }) {
   return (
     <section className="card stack">
       <h2 className="row">
-        <Icon name="calendar" color="#1D4ED8" /> {t("plan_weeks_title")}
+        <Icon name="calendar" color="#12806A" /> {t("plan_weeks_title")}
       </h2>
       <ol className="weeks-strip">
         {plan.sequence.map((w, i) => {

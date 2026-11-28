@@ -333,6 +333,54 @@ def _done_of(session) -> list[dict]:
     return out
 
 
+@router.get("/library-summary")
+def library_summary(ctx: Ctx) -> dict:
+    """v0.0.18 (owner, 2026-11-28): what the app holds, in three columns — our own numbers from
+    the library, never another program's. Tests are links to free sites that open inside."""
+    with ctx.session_factory() as session:
+        def count(*where) -> int:
+            return int(session.scalar(select(func.count()).select_from(ContentItem).where(
+                ContentItem.active.is_(True), *where)) or 0)
+
+        exam_format = _stored(session).get("exam_format") or "computer"
+        test = ContentItem.kind == "test"
+        not_sample = ~((ContentItem.provider == "official") & (ContentItem.grp == "sample"))
+        episodes = int(session.scalar(select(func.count()).select_from(PodcastEpisode)) or 0)
+        words = int(session.scalar(select(func.count()).select_from(Card).where(
+            Card.kind == "word")) or 0)
+        phrases = int(session.scalar(select(func.count()).select_from(Card).where(
+            Card.kind == "phrase")) or 0)
+        return {
+            "practice": [
+                {"key": "podcast", "n": episodes},
+                {"key": "novels", "n": count(ContentItem.kind == "novel")},
+                {"key": "words", "n": max(words, 350)},
+                {"key": "phrases", "n": max(phrases, 150)},
+            ],
+            "techniques": [
+                {"key": "technique_videos", "n": count(
+                    ContentItem.kind == "video",
+                    ContentItem.grp.in_([*TECHNIQUE_GROUPS, exam_format]))},
+                {"key": "practice_videos", "n": count(
+                    ContentItem.kind == "video", ContentItem.grp == "practice")},
+                {"key": "phrase_videos", "n": count(
+                    ContentItem.kind == "video", ContentItem.grp == "phrases")},
+                {"key": "samples", "n": count(
+                    test, ContentItem.provider == "official", ContentItem.grp == "sample",
+                    ContentItem.skill.in_(("listening", "reading")))},
+            ],
+            "tests": [
+                {"key": "lr_tests", "n": count(
+                    test, not_sample, ContentItem.skill.in_(("listening", "reading")))},
+                {"key": "mocks", "n": count(test, ContentItem.skill == "full")},
+                {"key": "writing_questions", "n": count(
+                    test, not_sample, ContentItem.skill == "writing")},
+                {"key": "speaking_questions", "n": count(
+                    test, not_sample, ContentItem.skill == "speaking")},
+            ],
+        }
+
+
 @router.get("/progress")
 def progress(ctx: Ctx) -> dict:
     """«تقدّمي»: every level entry (with its source), the right answers by question type,

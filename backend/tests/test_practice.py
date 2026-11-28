@@ -166,3 +166,14 @@ def test_progress_counts_how_many_of_how_many(client: TestClient) -> None:
     counts = {c["key"]: c for c in client.get("/api/v1/progress").json()["counts"]}
     assert counts["samples"]["done"] == 1 and counts["full_tests"]["done"] == 0
     assert all(c["done"] <= c["total"] for c in counts.values())
+
+
+def test_library_summary_counts_our_own_library(client: TestClient) -> None:
+    """v0.0.18: three columns of what the app holds, from the library itself."""
+    data = client.get("/api/v1/library-summary").json()
+    got = {c["key"]: c["n"] for col in ("practice", "techniques", "tests") for c in data[col]}
+    assert got["novels"] == 98 and got["words"] == 350 and got["phrases"] == 150
+    assert got["phrase_videos"] == 10 and got["practice_videos"] == 38
+    assert 40 <= got["technique_videos"] < 60 and got["samples"] == 18
+    assert got["mocks"] == 11 and got["lr_tests"] > 400
+    assert got["writing_questions"] > 200 and got["speaking_questions"] > 200

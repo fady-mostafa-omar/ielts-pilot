@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
+import { ContentsCard } from "./Journey";
 import { Icon, SkillBadge } from "../icons";
 import {
   type CardDeck,
@@ -241,6 +242,9 @@ export function LibraryScreen(props: {
           </button>
         </div>
       </header>
+
+      {/* v0.0.18: what the app holds, in three columns */}
+      <ContentsCard />
 
       {notebook && <MistakesNotebook onClose={() => setNotebook(false)} />}
 

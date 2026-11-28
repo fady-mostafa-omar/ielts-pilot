@@ -263,7 +263,7 @@ export function TimeFields(props: {
       <Field
         label={t("field_days")}
         hint={t("field_days_hint", { days: formatDays(d.weekdays.length) })}
-        icon={<Icon name="calendar" color="#1D4ED8" />}
+        icon={<Icon name="calendar" color="#12806A" />}
       >
         <WeekdayPicker value={d.weekdays} onChange={(weekdays) => set({ weekdays })} />
       </Field>

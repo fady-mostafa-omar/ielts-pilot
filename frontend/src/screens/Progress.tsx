@@ -114,7 +114,7 @@ function Counts(props: { counts: ProgressCount[] }) {
   return (
     <section className="card stack">
       <h2 className="row">
-        <Icon name="trend" color="#1D4ED8" /> {t("count_title")}
+        <Icon name="trend" color="#12806A" /> {t("count_title")}
       </h2>
       <p className="muted small">{t("count_note")}</p>
       <div className="count-grid">

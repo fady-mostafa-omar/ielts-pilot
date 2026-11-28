@@ -696,3 +696,10 @@ export interface WeekPlan {
   notes: string[]; // no_consolidation, squeezed, short_plan
   current: number; // index of this week in the sequence
 }
+
+/** v0.0.18: what the app holds (GET /library-summary), our own numbers. */
+export interface LibrarySummary {
+  practice: { key: string; n: number }[];
+  techniques: { key: string; n: number }[];
+  tests: { key: string; n: number }[];
+}

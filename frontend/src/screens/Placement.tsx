@@ -231,7 +231,7 @@ export function PlacementCards(props: {
           <article key={test} className="test-card">
             <div className="row gap-md">
               <span className="skill-badge" style={{ background: "#E8EEFC", width: 40, height: 40 }}>
-                <Icon name={TESTS[test].icon} color="#1D4ED8" />
+                <Icon name={TESTS[test].icon} color="#12806A" />
               </span>
               <div className="stack-xs">
                 <h3>{t(`pl_${test}_name`)}</h3>

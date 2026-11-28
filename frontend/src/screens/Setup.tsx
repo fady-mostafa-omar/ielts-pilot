@@ -298,7 +298,7 @@ export function SetupScreen(props: {
             <h1>{t("schedule_title")}</h1>
             <label className={`field${showErrors && goalErrors.exam_date ? " field-error" : ""}`}>
               <span className="field-label row">
-                <Icon name="flag" color="#1D4ED8" /> {t("field_exam_date")} ({t("optional")})
+                <Icon name="flag" color="#12806A" /> {t("field_exam_date")} ({t("optional")})
               </span>
               <input
                 type="date"

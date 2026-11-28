@@ -149,7 +149,7 @@ function fonts(): Promise<string> {
   return fontCss;
 }
 
-const LOGO = `<svg width="40" height="40" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#be185d"/><stop offset="1" stop-color="#e11d48"/></linearGradient></defs><rect width="120" height="120" rx="30" fill="url(#g)"/><path d="M30 76 L60 46 L90 76" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M40 94 L60 74 L80 94" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><circle cx="60" cy="28" r="8" fill="#fde047"/></svg>`;
+const LOGO = `<svg width="40" height="40" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#0c5446"/><stop offset="1" stop-color="#1fa38a"/></linearGradient></defs><rect width="120" height="120" rx="30" fill="url(#g)"/><path d="M30 76 L60 46 L90 76" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M40 94 L60 74 L80 94" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><circle cx="60" cy="28" r="8" fill="#f5c542"/></svg>`;
 
 function esc(s: string): string {
   return s
@@ -170,26 +170,26 @@ const STYLE = `
 *{box-sizing:border-box}
 html{font-family:"Plex","Segoe UI","DejaVu Sans",Tahoma,sans-serif;font-size:10.5pt;line-height:1.6;color:#1b2330;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0}
-.head{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:3px solid #e11d48}
-.head .name{font-weight:700;font-size:15pt;color:#be185d;line-height:1.2}
+.head{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:3px solid #1fa38a}
+.head .name{font-weight:700;font-size:15pt;color:#0f7a66;line-height:1.2}
 .head .sub{color:#4a5565;font-size:9.5pt}
 .head .spacer{flex:1}
 .title{margin:14px 0 4px;font-size:16pt;font-weight:700;line-height:1.3}
 .meta{display:flex;flex-wrap:wrap;gap:6px 8px;margin-bottom:6px}
 .chip{background:#f6f8fb;border:1px solid #e3e8f0;border-radius:999px;padding:1px 10px;font-size:9pt;color:#4a5565}
 .chip b{color:#1b2330;font-weight:600}
-h2{font-size:11.5pt;margin:18px 0 6px;color:#1d4ed8;display:flex;align-items:center;gap:8px;break-after:avoid}
-h2 .no{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#1d4ed8;color:#fff;font-size:9pt}
+h2{font-size:11.5pt;margin:18px 0 6px;color:#0f7a66;display:flex;align-items:center;gap:8px;break-after:avoid}
+h2 .no{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#0f7a66;color:#fff;font-size:9pt}
 .note{color:#6b7280;font-size:8.5pt;margin:4px 0 0}
 .en{white-space:pre-wrap;font-size:10.5pt;text-align:left;direction:ltr;unicode-bidi:isolate}
 .box{border:1px solid #e3e8f0;border-radius:10px;padding:10px 12px;background:#fff}
 .box.soft{background:#f6f8fb}
 table{width:100%;border-collapse:collapse;font-size:9.5pt}
 th,td{border:1px solid #e3e8f0;padding:5px 8px;vertical-align:top;text-align:start}
-th{background:#e8eefc;font-weight:600}
+th{background:#e3f3ef;font-weight:600}
 tr{break-inside:avoid}
 .scores td.band{font-weight:700;text-align:center;width:70px}
-.scores tr.overall td{background:#fdf2f8;font-weight:700}
+.scores tr.overall td{background:#fdf3d0;font-weight:700}
 .wrong{color:#b42318;text-decoration:line-through;text-decoration-thickness:1px}
 .right{color:#0f5132;font-weight:600}
 .code{display:inline-block;margin-top:2px;font-size:7.5pt;color:#4a5565;border:1px solid #d5dce6;border-radius:4px;padding:0 4px;direction:ltr}

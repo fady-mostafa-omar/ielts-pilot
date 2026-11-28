@@ -617,7 +617,7 @@ function AccountsTab(props: {
     <div className="stack-lg">
       <section className="card stack">
         <h2 className="row">
-          <Icon name="key" color="#1D4ED8" /> {t("acc_title")}
+          <Icon name="key" color="#12806A" /> {t("acc_title")}
         </h2>
         <label className="check">
           <input
@@ -729,7 +729,7 @@ function UpdateTab() {
     <div className="stack-lg">
       <section className="card stack">
         <h2 className="row">
-          <Icon name="download" color="#1D4ED8" /> {t("upd_title")}
+          <Icon name="download" color="#12806A" /> {t("upd_title")}
         </h2>
         <p>
           {t("upd_current")} <strong dir="ltr">{state.current}</strong>

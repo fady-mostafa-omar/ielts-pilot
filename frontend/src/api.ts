@@ -2,6 +2,7 @@
 // local backend and signs with the launch token (D-014). The renderer never sees the token.
 
 import type {
+  LibrarySummary,
   AppSettings,
   BackupInfo,
   DayPlan,
@@ -316,6 +317,7 @@ export const api = {
     return request<ContentItem | null>(`lab-test?${q.toString()}`);
   },
   progress: () => request<ProgressData>("progress"),
+  librarySummary: () => request<LibrarySummary>("library-summary"), // v0.0.18
 
   achievements: () =>
     request<Achievements>(`stats/achievements?tz=${new Date().getTimezoneOffset()}`),
