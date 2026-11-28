@@ -169,3 +169,22 @@ def test_warmup_marks_are_never_a_level(client: TestClient) -> None:
     full = client.post("/api/v1/speaking", json={"part": 1}).json()
     client.patch(f"/api/v1/speaking/{full['id']}", json={"tutor_overall": 6.0})
     assert client.get("/api/v1/skill-levels").json()["current"]["speaking"]["band"] == 6.0
+
+
+def test_tutor_context_tells_the_tutor_what_it_cannot_see(client: TestClient) -> None:
+    """v0.0.19: the opening message carries the week's study, repeated mistakes, last marks."""
+    client.post("/api/v1/cards/mistakes", json={"today": "2026-11-28", "source": "AI tutor",
+        "items": [{"wrong": "more better", "right": "better", "why": "", "code": "GR-STRUCT",
+                   "skill": "writing"},
+                  {"wrong": "most better", "right": "best", "why": "", "code": "GR-STRUCT",
+                   "skill": "writing"},
+                  {"wrong": "peoples", "right": "people", "why": "", "code": "VO-FORM",
+                   "skill": "writing"}]})
+    w = client.post("/api/v1/writing", json={"task": 2}).json()
+    client.patch(f"/api/v1/writing/{w['id']}", json={"text": "x", "submit": True})
+    client.patch(f"/api/v1/writing/{w['id']}", json={"tutor_overall": 6.0})
+    ctx = client.get("/api/v1/tutor-context", params={"skill": "writing"}).json()
+    assert ctx["top_mistakes"][0]["code"] == "GR-STRUCT" and ctx["top_mistakes"][0]["count"] == 2
+    assert ctx["recent_marks"] == [6.0] and ctx["studied"] == []
+    assert client.get("/api/v1/tutor-context",
+                      params={"skill": "speaking"}).json()["top_mistakes"] == []

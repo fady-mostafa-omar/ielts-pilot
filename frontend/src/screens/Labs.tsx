@@ -10,6 +10,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api } from "../api";
 import { answerStem, saveAnswer, toWav, type AnswerDoc } from "../answers";
 import { useI18n } from "../i18n";
+import {
+  speakingStep,
+  T1_PIECES,
+  T2_PIECES,
+  writingStep,
+  type Role,
+  type SpeakingStep,
+  type WritingStep,
+} from "../ladder";
 import { LINUX } from "../platform";
 import { Icon } from "../icons";
 import { formatClock, todayIso } from "../plan";
@@ -18,6 +27,7 @@ import {
   copyOnly,
   ERROR_CODES,
   readModelAnswer,
+  readTutorExtras,
   readTutorReply,
   readTutorScores,
   speakingAnswerMessage,
@@ -28,6 +38,7 @@ import {
   writingAnswerMessage,
   writingSessionPrompt,
   type Learner,
+  type ModelPart,
 } from "../tutor";
 import type {
   Card,
@@ -58,7 +69,8 @@ export function useLearner(skill: "writing" | "speaking") {
       api.levels(),
       api.settings(),
       api.cardsRecent().catch(() => []),
-    ]).then(([profile, levels, settings, words]) => {
+      api.tutorContext(skill).catch(() => null),
+    ]).then(([profile, levels, settings, words, ctx]) => {
       if (!alive) return;
       setSite(settings.tutor ?? "chatgpt");
       setLearner({
@@ -70,6 +82,15 @@ export function useLearner(skill: "writing" | "speaking") {
         explain: profile.explanation_language,
         examFormat: settings.exam_format,
         words: words.map((w) => w.front).slice(0, 8),
+        // v0.0.19 (D-050): what the tutor outside the app cannot see
+        context: ctx
+          ? {
+              studied: ctx.studied,
+              tests: ctx.tests,
+              topMistakes: ctx.top_mistakes,
+              recentMarks: ctx.recent_marks,
+            }
+          : undefined,
       });
     });
     return () => {
@@ -119,6 +140,7 @@ function useReply(reply: string) {
       scores: readTutorScores(scoresText),
       overall: readTutorReply(scoresText).overall,
       mistakes: readTutorReply(mistakesText).mistakes,
+      extras: readTutorExtras(scoresText),
     };
   }, [reply]);
 }
@@ -139,6 +161,7 @@ function SessionCard(props: {
   site: TutorSite;
   prompt: () => string | null;
   hint: string;
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState<boolean | null>(null);
@@ -147,6 +170,7 @@ function SessionCard(props: {
     <section className="lab-card stack-xs">
       <StepLabel no={props.no}>{t("lab_step_session", { site: name })}</StepLabel>
       <p className="muted small">{props.hint}</p>
+      {props.children}
       <button
         className="btn primary self-start"
         onClick={async () => {
@@ -422,21 +446,7 @@ function ModelStep(props: {
       </p>
       {tidy && !editing ? (
         <div className="model-view">
-          {model.parts.map((p, i) => (
-            <div key={i} className="model-part">
-              <p className="mine" dir="ltr" lang="en">
-                {p.mine}
-              </p>
-              <p className="better" dir="ltr" lang="en">
-                {p.better}
-              </p>
-              {p.why && (
-                <p className="why muted small" dir={textDir(p.why)}>
-                  {p.why}
-                </p>
-              )}
-            </div>
-          ))}
+          <ModelParts parts={model.parts} />
           {model.full && (
             <>
               <span className="field-label">{t("pdf_full_answer")}</span>
@@ -656,7 +666,211 @@ function SendRecording(props: {
       {copied === true && <p className="ok small">✓ {t("lab_send_copied", { site: name })}</p>}
       {copied === false && <p className="error-box small">{t("tutor_copy_failed")}</p>}
       <p className="note small">{t("lab_send_fallback", { site: name })}</p>
+      {!LINUX && <p className="muted small">{t("winh_hint", { site: name })}</p>}
     </div>
+  );
+}
+
+/* ---------- v0.0.19: the ladder (owner, 2026-11-05/28, D-050) ---------- */
+
+function stepKey(id: string): string {
+  return id.replace("-", "_");
+}
+
+/** Where today's piece sits in the exam: the whole task or test, today's part in colour. */
+function ExamMap(
+  props:
+    | { kind: "writing"; step: WritingStep }
+    | { kind: "speaking"; step: SpeakingStep; part: 1 | 2 | 3; round: number },
+) {
+  const { t } = useI18n();
+  const stage = t(`stage_${props.step.stage}` as "stage_A");
+  if (props.kind === "writing") {
+    const pieces = props.step.task === 2 ? T2_PIECES : T1_PIECES;
+    return (
+      <section className="lab-card stack-xs exam-map">
+        <div className="row wrap">
+          <span className="step-chip">{t("step_chip", { stage })}</span>
+          <span className="muted small">
+            {t(props.step.task === 2 ? "map_title_t2" : "map_title_t1")}
+          </span>
+        </div>
+        <ol className="map-row">
+          {pieces.map((piece) => (
+            <li key={piece} className={props.step.pieces.includes(piece) ? "on" : ""}>
+              {t(`piece_${piece}` as "piece_intro")}
+            </li>
+          ))}
+        </ol>
+        <p className="small">
+          <strong>{t("map_today")}</strong>{" "}
+          {t(`step_${stepKey(props.step.id)}` as "step_A_T2")}
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section className="lab-card stack-xs exam-map">
+      <div className="row wrap">
+        <span className="step-chip">{t("step_chip", { stage })}</span>
+        <span className="muted small">{t("map_title_speaking")}</span>
+        {props.step.rounds > 1 && (
+          <span className="pill">
+            {t("round_of", { n: props.round + 1, m: props.step.rounds })}
+          </span>
+        )}
+      </div>
+      <ol className="map-row">
+        {([1, 2, 3] as const).map((part) => (
+          <li key={part} className={part === props.part ? "on" : ""}>
+            {t(`map_part_${part}` as "map_part_1")}
+          </li>
+        ))}
+      </ol>
+      <p className="small">
+        <strong>{t("map_today")}</strong> {t(`step_${stepKey(props.step.id)}` as "step_A_P1")}
+      </p>
+    </section>
+  );
+}
+
+/** The book's paragraph plan for today's piece, in our own words, and the word target. */
+function WritingGuide(props: { step: WritingStep }) {
+  const { t } = useI18n();
+  return (
+    <section className="lab-card stack-xs guide-card">
+      <div className="row wrap">
+        <StepLabel>{t("guide_title")}</StepLabel>
+        <span className="spacer" />
+        <span className="pill" dir="ltr">
+          {t("guide_words", { a: props.step.words[0], b: props.step.words[1] })}
+        </span>
+      </div>
+      <ol className="guide-list">
+        {props.step.roles.map((role: Role) => (
+          <li key={role}>
+            <strong>{t(`role_${role}` as "role_idea")}</strong>
+            <span className="starter" dir="ltr" lang="en">
+              {t(`role_${role}_eg` as "role_idea_eg")}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** ROM (Response, Opinion, More) for every spoken answer; the three tenses for long ones. */
+function RomGuide(props: { tenses: boolean }) {
+  const { t } = useI18n();
+  return (
+    <section className="lab-card stack-xs guide-card">
+      <StepLabel>{t("rom_title")}</StepLabel>
+      <ul className="rom-list">
+        {(["r", "o", "m"] as const).map((k) => (
+          <li key={k}>
+            <span className={`rom-badge rom-${k}`}>{k.toUpperCase()}</span>
+            <span>{t(`rom_${k}` as "rom_r")}</span>
+          </li>
+        ))}
+      </ul>
+      {props.tenses && <p className="note small">{t("tenses_hint")}</p>}
+      <details>
+        <summary className="small">{t("rom_stall")}</summary>
+        <ul className="stall-list" dir="ltr" lang="en">
+          <li>Let me think about that for a moment…</li>
+          <li>Well, I haven't thought about it much, but I'd say…</li>
+          <li>That's a tricky one, but I suppose…</li>
+        </ul>
+      </details>
+    </section>
+  );
+}
+
+/** Which parts of ROM each spoken answer had, from the tutor's ROM lines. */
+function RomChips(props: { rom: { r: boolean; o: boolean; m: boolean }[] }) {
+  const { t } = useI18n();
+  if (props.rom.length === 0) return null;
+  return (
+    <div className="rom-chips">
+      {props.rom.map((a, i) => (
+        <span key={i} className="small">
+          {props.rom.length > 1 ? `${t("answer_n", { n: i + 1 })}: ` : ""}
+          {(["r", "o", "m"] as const).map((k) => (
+            <span key={k} className={`rom-chip ${a[k] ? "yes" : "no"}`}>
+              {k.toUpperCase()} {a[k] ? "✓" : "✗"}
+            </span>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const SPEAKING_TUTOR_KEY = "ip.speakingTutor";
+
+/** v0.0.19: the speaking lab may use another tutor than writing — the free ChatGPT does not
+ *  write down an attached recording (owner's test, 2026-11-05), Gemini takes audio files. */
+function useSpeakingSite(fallback: TutorSite) {
+  const [site, setSite] = useState<TutorSite | null>(() => {
+    try {
+      return localStorage.getItem(SPEAKING_TUTOR_KEY) as TutorSite | null;
+    } catch {
+      return null;
+    }
+  });
+  const pick = (next: TutorSite) => {
+    setSite(next);
+    try {
+      localStorage.setItem(SPEAKING_TUTOR_KEY, next);
+    } catch {
+      // the choice lasts for this visit only
+    }
+  };
+  return [site && site in TUTOR_SITES ? site : fallback, pick] as const;
+}
+
+function ModelParts(props: { parts: ModelPart[] }) {
+  const { t } = useI18n();
+  return (
+    <>
+      {props.parts.map((p, i) => (
+        <div key={i} className="model-part">
+          {(p.role || p.q) && (
+            <p className="part-head small">
+              {p.role && <span className="role-chip">{p.role}</span>}
+              {p.q && (
+                <span dir="ltr" lang="en">
+                  {p.q}
+                </span>
+              )}
+            </p>
+          )}
+          <p className="mine" dir="ltr" lang="en">
+            {p.mine}
+          </p>
+          {p.r || p.o || p.m ? (
+            (["r", "o", "m"] as const)
+              .filter((k) => p[k])
+              .map((k) => (
+                <p key={k} className="better rom-row" dir="ltr" lang="en">
+                  <span className={`rom-badge rom-${k}`}>{k.toUpperCase()}</span> {p[k]}
+                </p>
+              ))
+          ) : (
+            <p className="better" dir="ltr" lang="en">
+              {p.better}
+            </p>
+          )}
+          {p.why && (
+            <p className="why muted small" dir={textDir(p.why)}>
+              {p.why}
+            </p>
+          )}
+        </div>
+      ))}
+      {props.parts.length === 0 && <p className="muted small">{t("lab_model_ph")}</p>}
+    </>
   );
 }
 
@@ -700,6 +914,8 @@ function ScoreBoxes(props: {
   saved: boolean;
   onSave: (scores: Record<string, number>, overall: number) => Promise<void>;
   note: string;
+  warmup?: boolean; // v0.0.19: approximate marks, never a level
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
   const [scores, setScores] = useState<Record<string, number>>(props.scores);
@@ -714,7 +930,10 @@ function ScoreBoxes(props: {
   const value = overall ?? suggested;
   return (
     <section className="lab-card stack-xs">
-      <StepLabel no={props.no}>{t("lab_scores_title")}</StepLabel>
+      <div className="row wrap">
+        <StepLabel no={props.no}>{t("lab_scores_title")}</StepLabel>
+        {props.warmup && <span className="step-chip">{t("approx_chip")}</span>}
+      </div>
       <p className="muted small">{props.note}</p>
       <div className="score-grid">
         {props.criteria.map((c) => (
@@ -774,8 +993,14 @@ function ScoreBoxes(props: {
         <Icon name="check" size={14} /> {t("lab_save_scores")}
       </button>
       {done && value !== null && (
-        <p className="ok small">✓ {t("lab_scores_saved", { band: value.toFixed(1) })}</p>
+        <p className="ok small">
+          ✓{" "}
+          {props.warmup
+            ? t("lab_scores_saved_warmup")
+            : t("lab_scores_saved", { band: value.toFixed(1) })}
+        </p>
       )}
+      {props.children}
     </section>
   );
 }
@@ -806,10 +1031,12 @@ export function WritingLab(props: {
   test?: ContentItem | null; // v0.0.14: the named question (D-044)
   onShowQuestion?: () => void;
   onNextQuestion?: () => void; // a new answer: the next named question
+  step?: string | null; // v0.0.19: a warm-up on the ladder, e.g. "B-T2" (D-050)
 }) {
   const { t } = useI18n();
   const { learner, site } = useLearner("writing");
-  const [task, setTask] = useState<0 | 1 | 2>(props.task ?? 2);
+  const ws = writingStep(props.step);
+  const [task, setTask] = useState<0 | 1 | 2>(ws?.task ?? props.task ?? 2);
   const [attempt, setAttempt] = useState<WritingAttempt | null>(null);
   const [prompt, setPrompt] = useState("");
   const [text, setText] = useState("");
@@ -825,9 +1052,9 @@ export function WritingLab(props: {
   const test = props.test ?? null;
   // the named question: the answer's own once it exists, otherwise the next one
   const testTitle = attempt ? attempt.test_title : task !== 0 ? (test?.title ?? null) : null;
-  const limit = LIMITS[task] ?? 0;
+  const limit = ws ? ws.minutes * 60 : (LIMITS[task] ?? 0);
   const words = countWords(text);
-  const min = MIN_WORDS[task] ?? 0;
+  const min = ws ? ws.words[0] : (MIN_WORDS[task] ?? 0);
   const name = TUTOR_SITES[site].name;
   const info = useReply(reply);
 
@@ -869,14 +1096,20 @@ export function WritingLab(props: {
     if (attempt) return attempt;
     if (!creating.current) {
       creating.current = api
-        .writingNew(task, prompt, props.planTaskId, task !== 0 ? (test?.key ?? null) : null)
+        .writingNew(
+          task,
+          prompt,
+          props.planTaskId,
+          task !== 0 && !ws ? (test?.key ?? null) : null,
+          ws?.id ?? null,
+        )
         .then((a) => {
           setAttempt(a);
           return a;
         });
     }
     return creating.current;
-  }, [attempt, task, prompt, props.planTaskId, test]);
+  }, [attempt, task, prompt, props.planTaskId, test, ws]);
 
   // autosave a moment after the last change
   useEffect(() => {
@@ -930,7 +1163,7 @@ export function WritingLab(props: {
     { key: "coherence", label: "CC", name: "Coherence and Cohesion" },
     { key: "lexical", label: "LR", name: "Lexical Resource" },
     { key: "grammar", label: "GRA", name: "Grammatical Range and Accuracy" },
-  ];
+  ].filter((c) => !ws || ws.marks.includes(c.key as WritingStep["marks"][number]));
   const tutor = task !== 0;
 
   const pdf = () => {
@@ -938,13 +1171,15 @@ export function WritingLab(props: {
     const marks = criteria.map((c) => scores[c.key]).filter((v) => v !== undefined);
     const doc: AnswerDoc = {
       skill: "writing",
-      label: `Writing Task ${task}`,
+      label: ws
+        ? `Writing Task ${task} · ${t("pdf_warmup", { stage: t(`stage_${ws.stage}` as "stage_A") })}`
+        : `Writing Task ${task}`,
       testTitle: attempt.test_title,
       day: new Date(attempt.submitted_at ?? attempt.created_at),
       target: learner.target,
       question: prompt,
       answer: text,
-      answerNote: t("pdf_words_minutes", { w: words, m: Math.round(seconds / 60) }),
+      answerNote: t("pdf_words_minutes", { w: words, m: Math.max(1, Math.round(seconds / 60)) }),
       criteria: criteria.map((c) => ({ short: c.label, name: c.name, band: scores[c.key] ?? null })),
       overall: attempt.tutor_overall ?? info.overall ?? overallOf(marks),
       mistakes: info.mistakes,
@@ -992,6 +1227,8 @@ export function WritingLab(props: {
         )}
       </header>
 
+      {ws && <ExamMap kind="writing" step={ws} />}
+
       {!submitted && tutor && (
         <SessionCard
           no={1}
@@ -999,10 +1236,12 @@ export function WritingLab(props: {
           hint={
             testTitle
               ? t("lab_session_hint_named", { site: name })
-              : t("lab_session_hint_writing", { site: name, task })
+              : ws
+                ? t("lab_session_hint_step", { site: name })
+                : t("lab_session_hint_writing", { site: name, task })
           }
           prompt={() =>
-            learner ? writingSessionPrompt(task as 1 | 2, learner, testTitle) : null
+            learner ? writingSessionPrompt(task as 1 | 2, learner, testTitle, ws) : null
           }
         />
       )}
@@ -1025,13 +1264,15 @@ export function WritingLab(props: {
         placeholder={testTitle ? t("lab_question_copy_ph") : t("lab_question_paste_ph", { site: name })}
       />
 
+      {ws && !submitted && <WritingGuide step={ws} />}
+
       <section className="lab-card stack-xs">
         <div className="row wrap">
           <StepLabel no={tutor ? 3 : undefined}>{t("lab_answer")}</StepLabel>
           <span className="spacer" />
           {min > 0 && (
             <span className={`pill ${words >= min ? "pill-ok" : ""}`} dir="ltr">
-              {words} / {min} {t("pad_words")}
+              {words} / {ws ? `${ws.words[0]}–${ws.words[1]}` : min} {t("pad_words")}
             </span>
           )}
         </div>
@@ -1059,7 +1300,7 @@ export function WritingLab(props: {
         {submitted && (
           <>
             <p className="ok small">
-              ✓ {t("lab_submitted", { w: attempt?.words ?? words, m: Math.round(seconds / 60) })}
+              ✓ {t("lab_submitted", { w: attempt?.words ?? words, m: Math.max(1, Math.round(seconds / 60)) })}
             </p>
             {tutor && (
               <>
@@ -1071,7 +1312,7 @@ export function WritingLab(props: {
                         writingAnswerMessage(
                           text,
                           words,
-                          Math.round(seconds / 60),
+                          Math.max(1, Math.round(seconds / 60)),
                           testTitle ? { title: testTitle, question: prompt, task } : null,
                         ),
                       ),
@@ -1108,13 +1349,21 @@ export function WritingLab(props: {
             scores={scores}
             overall={attempt.tutor_overall ?? info.overall}
             saved={attempt.tutor_overall !== null}
-            note={t("lab_scores_note", { site: name })}
+            note={ws ? t("approx_note") : t("lab_scores_note", { site: name })}
+            warmup={!!ws}
             onSave={async (s, overall) => {
               const a = await api.writingPatch(attempt.id, { scores: s, tutor_overall: overall });
               setAttempt(a);
               props.onChanged?.();
             }}
-          />
+          >
+            {task === 2 && info.extras.type && (
+              <p className="small">
+                <span className="role-chip">{t("type_chip")}</span>{" "}
+                <span dir="ltr">{info.extras.type}</span>
+              </p>
+            )}
+          </ScoreBoxes>
           <MistakesStep no={6} site={site} skill="writing" mistakes={info.mistakes} />
           <ModelStep
             no={7}
@@ -1221,11 +1470,22 @@ export function SpeakingLab(props: {
   onChanged?: () => void;
   test?: ContentItem | null; // v0.0.14: the named test whose questions are answered
   onShowQuestion?: () => void;
+  step?: string | null; // v0.0.19: a warm-up on the ladder, e.g. "A-P1" (D-050)
 }) {
   const { t } = useI18n();
-  const { learner, site } = useLearner("speaking");
+  const { learner, site: defaultSite } = useLearner("speaking");
+  const [site, pickSite] = useSpeakingSite(defaultSite);
+  const ss = speakingStep(props.step);
+  const [round, setRound] = useState(0); // a step's questions, one at a time
   const parts = props.parts && props.parts.length ? props.parts : ([1, 2, 3] as const);
-  const [part, setPart] = useState<1 | 2 | 3>(parts.includes(2) && parts.length === 1 ? 2 : parts[0]);
+  const stepPart = ss ? ss.parts[Math.min(round, ss.parts.length - 1)] : null;
+  const [part, setPart] = useState<1 | 2 | 3>(
+    stepPart ?? (parts.includes(2) && parts.length === 1 ? 2 : parts[0]),
+  );
+  useEffect(() => {
+    if (stepPart) setPart(stepPart);
+  }, [stepPart]);
+  const limit = ss ? (part === 3 ? 75 : ss.limitSeconds) : SPEAK_LIMIT;
   const [prompt, setPrompt] = useState("");
   const [prep, setPrep] = useState<number | null>(null);
   const [transcript, setTranscript] = useState("");
@@ -1236,7 +1496,7 @@ export function SpeakingLab(props: {
   const [reply, setReply] = useState("");
   const [model, setModel] = useState("");
   const creating = useRef<Promise<SpeakingAttempt> | null>(null);
-  const rec = useRecorder(SPEAK_LIMIT, "speaking");
+  const rec = useRecorder(limit, "speaking");
   const recStart = rec.start;
   const name = TUTOR_SITES[site].name;
   const test = props.test ?? null;
@@ -1256,7 +1516,7 @@ export function SpeakingLab(props: {
   }, [prep, recStart]);
 
   const begin = () => {
-    if (part === 2) setPrep(PREP_SECONDS);
+    if (part === 2) setPrep(ss?.prepSeconds || PREP_SECONDS);
     else void rec.start();
   };
 
@@ -1270,6 +1530,7 @@ export function SpeakingLab(props: {
     setNotes("");
     setReply("");
     setModel("");
+    if (ss) setRound((r) => (r + 1) % ss.rounds); // the step's next question
   };
 
   /** The answer is kept from the first thing worth keeping (a reply, marks, a recording). */
@@ -1285,7 +1546,8 @@ export function SpeakingLab(props: {
         self_rating: ratingRef.current as Record<string, number>,
         notes,
         plan_task_id: props.planTaskId,
-        test_key: test?.key ?? null,
+        test_key: ss ? null : (test?.key ?? null),
+        step: ss?.id ?? null,
       })
       .then((a) => {
         setAttempt(a);
@@ -1346,20 +1608,25 @@ export function SpeakingLab(props: {
   const scores = attempt && Object.keys(attempt.scores ?? {}).length ? attempt.scores : info.scores;
   const named = testTitle ? { title: testTitle, question: prompt, part } : null;
   const fullModel = readModelAnswer(model).full || model;
+  const criteria = SPEAKING_CRITERIA.filter(
+    (c) => !ss || ss.marks.includes(c.key as SpeakingStep["marks"][number]),
+  );
 
   const pdf = () => {
     if (!attempt || !learner) return null;
-    const marks = SPEAKING_CRITERIA.map((c) => scores[c.key]).filter((v) => v !== undefined);
+    const marks = criteria.map((c) => scores[c.key]).filter((v) => v !== undefined);
     const doc: AnswerDoc = {
       skill: "speaking",
-      label: `Speaking Part ${attempt.part || part}`,
+      label: ss
+        ? `Speaking Part ${attempt.part || part} · ${t("pdf_warmup", { stage: t(`stage_${ss.stage}` as "stage_A") })}`
+        : `Speaking Part ${attempt.part || part}`,
       testTitle: attempt.test_title,
       day: new Date(attempt.created_at),
       target: learner.target,
       question: prompt,
       answer: transcript,
       answerNote: t("pdf_spoken", { d: formatClock(seconds) }),
-      criteria: SPEAKING_CRITERIA.map((c) => ({
+      criteria: criteria.map((c) => ({
         short: c.label,
         name: c.name,
         band: scores[c.key] ?? null,
@@ -1379,6 +1646,9 @@ export function SpeakingLab(props: {
   return (
     <div className="lab">
       <header className="lab-head">
+        {ss ? (
+          <strong>Part {part}</strong>
+        ) : (
         <div className="seg" role="radiogroup" aria-label={t("lab_part")}>
           {parts.map((n) => (
             <button
@@ -1393,11 +1663,20 @@ export function SpeakingLab(props: {
             </button>
           ))}
         </div>
+        )}
         <span className="spacer" />
         <span className="muted small">
-          {part === 2 ? t("lab_part2_rule") : t("lab_part13_rule")}
+          {ss
+            ? ss.prepSeconds && part === 2
+              ? t("lab_step_rule_prep", { prep: formatClock(ss.prepSeconds), limit: formatClock(limit) })
+              : t("lab_step_rule", { limit: formatClock(limit) })
+            : part === 2
+              ? t("lab_part2_rule")
+              : t("lab_part13_rule")}
         </span>
       </header>
+
+      {ss && <ExamMap kind="speaking" step={ss} part={part} round={round} />}
 
       <SessionCard
         no={1}
@@ -1405,10 +1684,26 @@ export function SpeakingLab(props: {
         hint={
           testTitle
             ? t("lab_session_hint_named_speaking", { site: name, part })
-            : t("lab_session_hint_speaking", { site: name, part })
+            : ss
+              ? t("lab_session_hint_step", { site: name })
+              : t("lab_session_hint_speaking", { site: name, part })
         }
-        prompt={() => (learner ? speakingSessionPrompt(part, learner, testTitle) : null)}
-      />
+        prompt={() =>
+          learner ? speakingSessionPrompt(part, learner, ss ? null : testTitle, ss) : null
+        }
+      >
+        <label className="row wrap small tutor-pick">
+          <span>{t("tutor_for_speaking")}</span>
+          <select value={site} onChange={(e) => pickSite(e.target.value as TutorSite)}>
+            {(Object.keys(TUTOR_SITES) as TutorSite[]).map((k) => (
+              <option key={k} value={k}>
+                {TUTOR_SITES[k].name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="muted small">{t("tutor_speaking_hint")}</p>
+      </SessionCard>
 
       <QuestionStep
         no={2}
@@ -1429,10 +1724,27 @@ export function SpeakingLab(props: {
         placeholder={testTitle ? t("lab_question_copy_ph") : t("lab_question_paste_ph", { site: name })}
       />
 
+      <RomGuide tenses={part === 2 || !!ss?.tenses} />
+
       <section className="lab-card stack-xs lab-rec">
         <span className="self-start">
           <StepLabel no={3}>{t("lab_step_record")}</StepLabel>
         </span>
+        {part === 2 && (
+          <label className="stack-xs self-stretch">
+            <span className="field-label">{t("prep_notes")}</span>
+            <textarea
+              className="prep-notes"
+              dir="auto"
+              value={notes}
+              maxLength={5000}
+              onChange={(e) => {
+                setNotes(e.target.value);
+                saveLater({ notes: e.target.value });
+              }}
+            />
+          </label>
+        )}
         {prep !== null && (
           <>
             <p className="rec-clock prep" dir="ltr">
@@ -1530,18 +1842,21 @@ export function SpeakingLab(props: {
 
           <ScoreBoxes
             no={6}
-            criteria={SPEAKING_CRITERIA}
+            criteria={criteria}
             scores={scores}
             overall={attempt?.tutor_overall ?? info.overall}
             saved={!!attempt && attempt.tutor_overall !== null}
-            note={t("lab_scores_note_speaking", { site: name })}
+            note={ss ? t("approx_note") : t("lab_scores_note_speaking", { site: name })}
+            warmup={!!ss}
             onSave={async (s, overall) => {
               const a = await ensure();
               const updated = await api.speakingPatch(a.id, { scores: s, tutor_overall: overall });
               setAttempt(updated);
               props.onChanged?.();
             }}
-          />
+          >
+            <RomChips rom={info.extras.rom} />
+          </ScoreBoxes>
 
           <MistakesStep no={7} site={site} skill="speaking" mistakes={info.mistakes} />
 
@@ -1572,8 +1887,14 @@ export function SpeakingLab(props: {
       )}
 
       {(done || answered) && (
-        <button className="btn self-start" onClick={again}>
-          <Icon name="mic" size={14} /> {t("lab_new_attempt")}
+        <button
+          className={`btn self-start${ss && round + 1 < ss.rounds ? " primary" : ""}`}
+          onClick={again}
+        >
+          <Icon name="mic" size={14} />{" "}
+          {ss && round + 1 < ss.rounds
+            ? t("lab_next_question", { n: round + 2, m: ss.rounds })
+            : t("lab_new_attempt")}
         </button>
       )}
     </div>

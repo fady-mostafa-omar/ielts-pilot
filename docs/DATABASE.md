@@ -264,6 +264,7 @@ Index `(kind, due)`. Read on the owner's computer from Dalilk's two pages (D-041
 | test_key | TEXT NULL | 0012: the named question (a test's key), e.g. `eng:cambridge-ielts-21-academic-writing-test-1` |
 | model_answer | TEXT | 0013: the tutor's model answer (MINE / BETTER / WHY parts, then FULL ANSWER), editable (D-048) |
 | pdf_file | VARCHAR(200) NULL | 0013: the PDF's file name in `Documents/IELTS Band Up/إجاباتي/` (a name only, no folders) |
+| step | VARCHAR(10) NULL | 0014: the warm-up step (`A-T2`, `B-T1`, `C-T2`…); its marks are approximate and never a level (D-050) |
 | plan_task_id | INTEGER FK NULL | `ON DELETE SET NULL` |
 | submitted_at, created_at, updated_at | DATETIME | |
 
@@ -284,6 +285,7 @@ Index `(kind, due)`. Read on the owner's computer from Dalilk's two pages (D-041
 | model_answer | TEXT | 0013: the tutor's model answer (D-048) |
 | model_recording | VARCHAR(100) NULL | 0013: the learner reading the model answer aloud (`model-….webm` in `recordings\`); deleted with the attempt |
 | pdf_file | VARCHAR(200) NULL | 0013: as in writing; the WAV copies of both recordings sit beside the PDF |
+| step | VARCHAR(10) NULL | 0014: the warm-up step (`A-P1`, `B-P1`, `B-P2`, `C-P23`); as in writing |
 | plan_task_id | INTEGER FK NULL | `ON DELETE SET NULL` |
 | created_at, updated_at | DATETIME | |
 
@@ -399,6 +401,8 @@ Index `(created_at)`. Only a full test's band becomes a level entry: `official_p
 | 0010 | 0.0.12 | `cards` rebuilt (kind `mistake`, columns `code`, `source`; rows and ids kept; downgrade drops mistakes); add `writing_attempts`, `speaking_attempts` |
 | 0011 | 0.0.13 | `skill_levels` rebuilt with the source `ai_tutor` (rows and ids kept; downgrade drops AI entries); `writing_attempts` / `speaking_attempts` get `scores_json` and `level_id` |
 | 0012 | 0.0.14 | `skill_levels` rebuilt with the source `practice_site`; `content_items.meta_json`; `writing_attempts` / `speaking_attempts` get `test_key` (the named question); new `practice_results` |
+| 0013 | 0.0.17 | `writing_attempts` / `speaking_attempts` get `model_answer`, `pdf_file`; `speaking_attempts.model_recording` |
+| 0014 | 0.0.19 | `writing_attempts` / `speaking_attempts` get `step` (a warm-up on the ladder, D-050) |
 
 - One Alembic revision per schema change; `alembic_version` holds the schema version.
 - The backend runs pending migrations at startup, immediately after an automatic `pre-migration` backup. A database whose revision this app does not know (made by a newer version) is never touched: the backend refuses to start, and the app offers to restore the newest backup this version can read (D-027).

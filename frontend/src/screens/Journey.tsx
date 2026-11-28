@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useI18n } from "../i18n";
 import { Icon, type IconName } from "../icons";
+import { stageOf } from "../ladder";
 import { todayIso } from "../plan";
 import type { LibrarySummary, PlanSummary } from "../types";
 
@@ -31,6 +32,7 @@ export function JourneyMap(props: { summary: PlanSummary }) {
   if (s.goal_date && today >= s.goal_date) here = "final";
   if (s.exam_date && today >= s.exam_date) here = "exam";
   const order: Station[] = ["dev", "exam_weeks", "final", "exam"];
+  const stage = stageOf(seq, current); // v0.0.19: the labs' ladder (D-050)
   const at = order.indexOf(here);
 
   const sub: Record<Station, string> = {
@@ -53,6 +55,20 @@ export function JourneyMap(props: { summary: PlanSummary }) {
             </span>
             <span className="jr-name">{t(`jr_${st}`)}</span>
             <span className="jr-sub small">{sub[st]}</span>
+            {st === "dev" && devWeeks > 0 && (
+              <span className="jr-stages small">
+                {(["A", "B"] as const).map((x) => (
+                  <span key={x} className={stage === x && here === "dev" ? "on" : ""}>
+                    {t(`stage_${x}`)}
+                  </span>
+                ))}
+              </span>
+            )}
+            {st === "exam_weeks" && (
+              <span className="jr-stages small">
+                <span className={here === "exam_weeks" ? "on" : ""}>{t("stage_C")}</span>
+              </span>
+            )}
             {i === at && <span className="jr-here small">{t("jr_here")}</span>}
           </li>
         ))}

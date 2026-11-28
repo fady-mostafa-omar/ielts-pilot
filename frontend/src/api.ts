@@ -238,10 +238,11 @@ export const api = {
     prompt: string,
     planTaskId: number | null,
     testKey: string | null = null,
+    step: string | null = null, // v0.0.19: a warm-up on the ladder
   ) =>
     request<WritingAttempt>(
       "writing",
-      json("POST", { task, prompt, plan_task_id: planTaskId, test_key: testKey }),
+      json("POST", { task, prompt, plan_task_id: planTaskId, test_key: testKey, step }),
     ),
   writingPatch: (
     id: number,
@@ -270,7 +271,16 @@ export const api = {
     notes: string;
     plan_task_id: number | null;
     test_key?: string | null;
+    step?: string | null; // v0.0.19
   }) => request<SpeakingAttempt>("speaking", json("POST", input)),
+  // v0.0.19: what the tutor should know (the week's study, repeated mistakes, last marks)
+  tutorContext: (skill: "writing" | "speaking") =>
+    request<{
+      studied: string[];
+      tests: string[];
+      top_mistakes: { code: string; count: number; example: string }[];
+      recent_marks: number[];
+    }>(`tutor-context?skill=${skill}`),
   speakingPatch: (
     id: number,
     patch: Partial<{

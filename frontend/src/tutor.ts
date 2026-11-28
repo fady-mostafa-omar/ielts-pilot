@@ -4,6 +4,7 @@
 // without losing anything. Marks in the reply are an opinion only (D-008): they are shown
 // as such and never change the levels.
 
+import type { SpeakingStep, WritingStep } from "./ladder";
 import type { ExplanationLang, MistakeInput, TutorSite } from "./types";
 
 export const TUTOR_SITES: Record<TutorSite, { name: string; url: string }> = {
@@ -28,7 +29,16 @@ export const ERROR_CODES = [
   "SP-HESIT",
   "SP-REPEAT",
   "SP-ORG",
+  "WR-COPY", // v0.0.19: copied the question's words instead of paraphrasing
+  "SP-SHORT", // v0.0.19: too short, or a part of ROM missing
 ] as const;
+
+export interface TutorContext {
+  studied: string[]; // videos finished this week
+  tests: string[]; // tests done this week
+  topMistakes: { code: string; count: number; example: string }[];
+  recentMarks: number[];
+}
 
 export interface Learner {
   band: number | null; // the skill's current level, if known
@@ -36,6 +46,7 @@ export interface Learner {
   explain: ExplanationLang;
   examFormat: string | null;
   words: string[]; // words he is learning (recent cards)
+  context?: TutorContext; // v0.0.19: what the app knows and the tutor cannot see
 }
 
 function language(explain: ExplanationLang): string {
@@ -50,120 +61,194 @@ function whyLanguage(explain: ExplanationLang): string {
   return explain === "en_heavy" ? "in simple English" : "in short, simple Egyptian Arabic";
 }
 
-function aboutMe(l: Learner, skill: string): string {
+/** v0.0.19 (owner, 2026-11-28, D-050): the tutor outside the app knows only what this message
+ *  tells it — level and target, the ladder's stage, this week's study, repeated mistakes. */
+function aboutMe(l: Learner, skill: string, stage: string | null): string[] {
   const level = l.band !== null ? `about band ${l.band.toFixed(1)}` : "not measured yet";
-  return `About me: my ${skill} level is ${level}; my target in ${skill} is band ${l.target.toFixed(1)}.`;
+  const c = l.context;
+  return [
+    `About me: my ${skill} level is ${level}; my target in ${skill} is band ${l.target.toFixed(1)}.${
+      stage ? ` I am at stage ${stage} of a ladder that grows, step by step, from small pieces of the exam to the whole exam at its real time.` : ""
+    }`,
+    c && (c.studied.length || c.tests.length)
+      ? `This week I studied: ${[...c.studied, ...c.tests].join("; ")}. Build on it where it fits.`
+      : "",
+    c && c.topMistakes.length
+      ? `My most repeated mistakes so far: ${c.topMistakes
+          .map((m) => `${m.code} (${m.count}×${m.example ? `, e.g. ${m.example}` : ""})`)
+          .join("; ")}. Watch for them and tell me if I repeat them.`
+      : "",
+    c && c.recentMarks.length
+      ? `My last marks here: ${c.recentMarks.map((m) => m.toFixed(1)).join(", ")}.`
+      : "",
+    l.words.length
+      ? `Words I am learning (use some in the model answer where they fit naturally): ${l.words.join(", ")}.`
+      : "",
+  ].filter(Boolean);
 }
+
+const ONE_QUESTION =
+  "Send ONE question only — just the question itself: no title, no tips, no reminders, no list of questions. Send the next question only when I write \"next\".";
 
 const MISTAKE_LINE = `WRONG: <my exact words> || RIGHT: <the corrected words> || WHY: <a short reason> || CODE: <one of ${ERROR_CODES.join(", ")}>`;
 
 const OPINION_NOTE =
   "Your marks are practice feedback and an opinion only, not an official IELTS score.";
 
-/** v0.0.17: the better answer keeps the learner's own ideas, part by part (owner, 2026-11-05). */
-function modelAnswerRules(l: Learner, spoken: boolean): string[] {
+const SHORT_NAME: Record<string, string> = {
+  task: "TR", coherence: "CC", lexical: "LR", grammar: "GRA", fluency: "FC", pronunciation: "P",
+};
+
+/** The SCORES lines: all criteria for the exam, only the step's for a warm-up (approximate). */
+function scoreLines(all: string[], step: { marks: string[] } | null, task1: boolean): string[] {
+  const keys = step ? all.filter((k) => step.marks.includes(k)) : all;
+  const lines = keys.map((k) => {
+    const short = k === "task" && task1 ? "TA" : SHORT_NAME[k];
+    return k === "pronunciation"
+      ? 'P: <band — only if you really heard my voice; otherwise write "not assessed">'
+      : `${short}: <band>`;
+  });
+  return [
+    ...lines,
+    "OVERALL: <band>",
+    step
+      ? "(this is a warm-up, not a whole answer: approximate half bands, only for the criteria above; do not mark what I was not asked to write)"
+      : "(half bands only, one per line)",
+  ];
+}
+
+/** v0.0.19: the writing model answer follows the book's paragraph plans, sentence by sentence. */
+function writingModelRules(l: Learner): string[] {
   return [
     "### MODEL ANSWER",
     `Rewrite MY answer at about band ${l.target.toFixed(1)}. Keep my own ideas, examples, opinion and order; do not add new ideas. Go part by part (one or two of my sentences at a time), in this format:`,
     "[1]",
+    "ROLE: <the job of this part in the paragraph plan: Background, Question, Opinion, Plan, Idea, Reason, Example, Result, Conclusion — or for Task 1: Paraphrase, Overview, Details, Comparison>",
     "MINE: <my exact words>",
     `BETTER: <the same idea at about band ${l.target.toFixed(1)}>`,
     `WHY: <what changed and why, in one line ${whyLanguage(l.explain)}>`,
     "(then [2], [3]… until the whole answer is covered)",
-    spoken
-      ? "Then a line that says only FULL ANSWER, followed by the whole better answer as natural spoken English that I can read aloud."
-      : "Then a line that says only FULL ANSWER, followed by the whole better answer, in paragraphs as in the exam.",
-    l.words.length
-      ? `Where it fits naturally, use some of the words I am learning: ${l.words.join(", ")}.`
-      : "",
+    "Then a line that says only FULL ANSWER, followed by the whole better answer, in paragraphs as in the exam.",
   ];
 }
 
-/** v0.0.17 (owner, 2026-11-05): one message opens the chat and sets the steps for all of
- *  it — a question, wait, mark it like the exam, then a model answer at my target band,
- *  always under the same headings so the app can split the reply. No API: the learner
- *  pastes this himself and pastes the reply back (D-026). */
-export function writingSessionPrompt(task: 1 | 2, l: Learner, testTitle: string | null): string {
-  const first = task === 1 ? "TA" : "TR";
-  const step1 = testTitle
-    ? [
-        `Step 1 — the question: I will send you the question myself, from "${testTitle}"${task === 1 ? ", with a screenshot of the chart, table, map or process" : ""}. Do not send a question; reply only "Ready" and wait.`,
-      ]
-    : [
-        `Step 1 — the question: send me ONE new IELTS Academic Writing Task ${task} question only (no tips, no model answer) and wait.`,
-        task === 1
-          ? "Describe the chart, table, map or process fully in text (give the numbers in a table), as I cannot see pictures here."
-          : "",
-      ];
+/** v0.0.19 (owner, 2026-11-28): the speaking model answer in ROM — Response, Opinion, More. */
+function speakingModelRules(l: Learner, tenses: boolean, length: string): string[] {
   return [
+    "### MODEL ANSWER",
+    `Rewrite MY answer at about band ${l.target.toFixed(1)} using ROM, keeping my own ideas and examples. For each question:`,
+    "Q: <the question>",
+    "MINE: <what I said>",
+    "R: <Response: a direct answer in a full sentence that reframes the question, not just yes or no>",
+    "O: <Opinion: my opinion or details, in my own ideas>",
+    "M: <More: an example or an experience — mine, if I gave one>",
+    `WHY: <what changed and why, in one line ${whyLanguage(l.explain)}>`,
+    tenses
+      ? "In this long answer use the three tenses — the past, the present and the future — and say in WHY where each one is."
+      : "",
+    `Make the whole answer ${length} when spoken.`,
+    "Just before FULL ANSWER, one line telling me to press Read aloud, listen to the full answer, then say it myself.",
+    "Then a line that says only FULL ANSWER, followed by the whole better answer as natural spoken English that I can read aloud.",
+  ].filter(Boolean);
+}
+
+function tidy(lines: string[]): string {
+  return lines.filter((line, i, all) => line !== "" || (all[i - 1] ?? "") !== "").join("\n");
+}
+
+/** v0.0.17 (owner, 2026-11-05): one message opens the chat and sets the steps for all of it —
+ *  a question, wait, mark it like the exam, then a model answer at my target band, always
+ *  under the same headings so the app can split the reply. No API: the learner pastes this
+ *  himself and pastes the reply back (D-026). v0.0.19: one question at a time, the ladder's
+ *  step, the book's paragraph plans, and what the app knows about him. */
+export function writingSessionPrompt(
+  task: 1 | 2,
+  l: Learner,
+  testTitle: string | null,
+  step: WritingStep | null = null,
+): string {
+  const question = testTitle
+    ? `Step 1 — the question: I will send you the question myself, from "${testTitle}"${task === 1 ? ", with a screenshot of the chart, table, map or process" : ""}. Do not send a question; reply only "Ready" and wait.`
+    : `Step 1 — the question: send me a real IELTS Academic Writing Task ${task} question and wait. ${ONE_QUESTION}`;
+  return tidy([
     "You are my IELTS Writing examiner and coach for this whole chat. Work step by step and wait for me after each step.",
-    `${aboutMe(l, "writing")} ${language(l.explain)}`,
+    ...aboutMe(l, "writing", step?.stage ?? null),
+    language(l.explain),
     "",
-    ...step1,
+    question,
+    !testTitle && task === 1
+      ? "Describe the chart, table, map or process fully in text (give the numbers in a table), as I cannot see pictures here."
+      : "",
+    step ? step.ask : "",
     "",
-    "Step 2 — my answer: wait for it. I write it on my computer with the exam's time limit and paste it here.",
+    step
+      ? `Step 2 — my answer: wait for it. I write it on my computer in about ${step.minutes} minutes and paste it here.`
+      : "Step 2 — my answer: wait for it. I write it on my computer with the exam's time limit and paste it here.",
     "",
     `Step 3 — your reply: mark my answer exactly as an IELTS examiner would. ${OPINION_NOTE} Reply under these headings, written exactly like this and in this order:`,
     "### SCORES",
-    `${first}: <band>`,
-    "CC: <band>",
-    "LR: <band>",
-    "GRA: <band>",
-    "OVERALL: <band>",
-    "(half bands only, one per line)",
+    ...scoreLines(["task", "coherence", "lexical", "grammar"], step, task === 1),
+    task === 2
+      ? "TYPE: <the essay type: Opinion, Discussion, Advantages and disadvantages, Problems and solutions, or Two-part question>"
+      : "",
     "### MISTAKES",
     `One line per mistake, the most important first, at most 12, exactly like this: ${MISTAKE_LINE}`,
-    ...modelAnswerRules(l, false),
+    "If I copied words from the question instead of putting them in my own words, add it as a mistake with the code WR-COPY.",
+    ...writingModelRules(l),
     "",
-    "Step 4 — then wait. When I ask for another question, start again from Step 1, with the same headings every time.",
-  ]
-    .filter((line, i, all) => line !== "" || (all[i - 1] ?? "") !== "")
-    .join("\n");
+    "Step 4 — then wait. When I write next, start again from Step 1, with the same headings every time.",
+  ]);
 }
 
-export function speakingSessionPrompt(part: 1 | 2 | 3, l: Learner, testTitle: string | null): string {
+export function speakingSessionPrompt(
+  part: 1 | 2 | 3,
+  l: Learner,
+  testTitle: string | null,
+  step: SpeakingStep | null = null,
+): string {
   const ask =
     part === 1
-      ? "ask me 4 IELTS Speaking Part 1 questions on one everyday topic"
+      ? "ask me ONE IELTS Speaking Part 1 question about everyday life"
       : part === 2
-        ? "give me one IELTS Speaking Part 2 cue card (the topic and the 3–4 points to talk about)"
-        : "ask me 4 IELTS Speaking Part 3 discussion questions on one common topic";
-  const length =
-    part === 1
-      ? "about 20–30 seconds for each question"
+        ? "give me ONE IELTS Speaking Part 2 cue card (the topic and the 3–4 points to talk about)"
+        : "ask me ONE IELTS Speaking Part 3 discussion question";
+  const length = step
+    ? step.parts.includes(2)
+      ? step.stage === "B"
+        ? "about one minute"
+        : "about two minutes for Part 2 and 40–60 seconds for a Part 3 question"
+      : "about 30 seconds"
+    : part === 1
+      ? "about 20–30 seconds"
       : part === 2
         ? "about 2 minutes"
-        : "about 40–60 seconds for each question";
-  return [
+        : "about 40–60 seconds";
+  const tenses = step ? step.tenses : part === 2;
+  return tidy([
     "You are my IELTS Speaking examiner and coach for this whole chat. Work step by step and wait for me after each step.",
-    `${aboutMe(l, "speaking")} ${language(l.explain)}`,
+    ...aboutMe(l, "speaking", step?.stage ?? null),
+    language(l.explain),
     "",
     testTitle
-      ? `Step 1 — the questions: I will send you the Part ${part} questions myself, from "${testTitle}". Do not send questions; reply only "Ready" and wait.`
-      : `Step 1 — the questions: ${ask} — questions only, no model answers — and wait.`,
+      ? `Step 1 — the questions: I will send you the Part ${part} questions myself, from "${testTitle}", one at a time. Do not send questions; reply only "Ready" and wait.`
+      : `Step 1 — the question: ${step ? step.ask : `${ask}.`} ${ONE_QUESTION}`,
+    "I answer with ROM: R — a direct answer in a full sentence that reframes the question; O — my opinion or details; M — an example or an experience.",
     "",
-    "Step 2 — my answer: I record it on my computer and send it to you as an audio file. If I cannot attach the file, I will speak with your microphone or type what I said.",
+    "Step 2 — my answer: I record it on my computer and send it to you as an audio file. If you cannot hear the file, I will type what I said.",
     "",
     `Step 3 — your reply: mark my answer exactly as an IELTS examiner would. ${OPINION_NOTE} Reply under these headings, written exactly like this and in this order:`,
     "### MY ANSWER",
-    "Exactly what I said, word for word, without correcting it. If you could not hear the audio file, say so in one line and wait for me to speak or type my answer.",
+    "Exactly what I said, word for word, without correcting it. If you could not hear the audio file, say so in one line and wait for me to type my answer.",
     "### SCORES",
-    "FC: <band>",
-    "LR: <band>",
-    "GRA: <band>",
-    'P: <band — only if you really heard my voice; otherwise write "not assessed">',
-    "OVERALL: <band>",
-    "(half bands only, one per line)",
+    ...scoreLines(["fluency", "lexical", "grammar", "pronunciation"], step, false),
+    "ROM: R=<yes or no> O=<yes or no> M=<yes or no> (one line for each answer: which parts of ROM it had)",
     "### MISTAKES",
     `One line per mistake, the most important first, at most 12, exactly like this: ${MISTAKE_LINE}`,
-    ...modelAnswerRules(l, true),
-    `Make the full answer ${length} when spoken.`,
-    "Just before FULL ANSWER, one line telling me to press Read aloud, listen to the full answer, then say it myself.",
+    "If an answer was too short or missed a part of ROM, add it as a mistake with the code SP-SHORT.",
+    ...speakingModelRules(l, tenses, length),
     "",
-    "Step 4 — then wait. When I ask for another question, start again from Step 1, with the same headings every time.",
-  ]
-    .filter((line, i, all) => line !== "" || (all[i - 1] ?? "") !== "")
-    .join("\n");
+    "Step 4 — then wait. When I write next, ask the next question (one only), with the same headings every time.",
+  ]);
 }
 
 /** Step 2 in writing: the answer, with the question when it comes from a named test. */
@@ -263,13 +348,28 @@ export interface ModelPart {
   mine: string;
   better: string;
   why: string;
+  role?: string; // v0.0.19: writing — the sentence's job in the paragraph plan
+  q?: string; // v0.0.19: speaking — the question
+  r?: string; // ROM: Response, Opinion, More
+  o?: string;
+  m?: string;
 }
 
-/** The model answer part by part (MINE / BETTER / WHY) and the full answer after it. */
+/** The model answer part by part (ROLE / MINE / BETTER / WHY, or Q / MINE / R / O / M / WHY in
+ *  speaking) and the full answer after it. */
 export function readModelAnswer(text: string): { parts: ModelPart[]; full: string } {
   const parts: ModelPart[] = [];
   const fullLines: string[] = [];
-  let field: keyof ModelPart | "full" | null = null;
+  type Field = "mine" | "better" | "why" | "role" | "q" | "r" | "o" | "m";
+  let field: Field | "full" | null = null;
+  let fresh = true; // the next labelled line starts a new part
+  const current = () => {
+    if (fresh || parts.length === 0) {
+      parts.push({ mine: "", better: "", why: "" });
+      fresh = false;
+    }
+    return parts[parts.length - 1];
+  };
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/\*\*|__|`/g, "").trim();
     if (field === "full") {
@@ -282,25 +382,53 @@ export function readModelAnswer(text: string): { parts: ModelPart[]; full: strin
       if (full[1]) fullLines.push(full[1]);
       continue;
     }
-    const m = /^(?:[-*•]\s*)?(MINE|BETTER|WHY)\s*:\s*(.*)$/i.exec(line);
-    if (m) {
-      const key = m[1].toLowerCase() as keyof ModelPart;
-      if (key === "mine" || parts.length === 0) parts.push({ mine: "", better: "", why: "" });
-      field = key;
-      parts[parts.length - 1][key] = m[2].trim();
+    if (/^\[\d+\]$/.test(line)) {
+      fresh = true;
       continue;
     }
-    if (!line || /^\[\d+\]$/.test(line) || /^\(then \[2\]/i.test(line)) continue;
+    const m = /^(?:[-*•]\s*)?(MINE|BETTER|WHY|ROLE|Q|R|O|M)\s*:\s*(.*)$/i.exec(line);
+    if (m) {
+      const key = m[1].toLowerCase() as Field;
+      const last = parts[parts.length - 1];
+      // a new part: an explicit [n], a ROLE or Q line, or a MINE after a finished one
+      if (key === "role" || key === "q" || (key === "mine" && last && last.mine)) fresh = true;
+      if (key === "mine" && last && !last.mine && (last.role || last.q) && !fresh) fresh = false;
+      const part = current();
+      part[key] = m[2].trim();
+      field = key;
+      continue;
+    }
+    if (!line || /^\(then \[2\]/i.test(line)) continue;
     if (/read aloud/i.test(line)) continue; // the reminder to listen, not part of the answer
     if (field && parts.length) {
       const last = parts[parts.length - 1];
-      last[field] = `${last[field]} ${line}`.trim();
+      last[field] = `${last[field] ?? ""} ${line}`.trim();
     }
+  }
+  for (const p of parts) {
+    if (!p.better && (p.r || p.o || p.m)) p.better = [p.r, p.o, p.m].filter(Boolean).join(" ");
   }
   return {
     parts: parts.filter((p) => p.mine || p.better),
     full: fullLines.join("\n").trim(),
   };
+}
+
+/** v0.0.19: the essay type (TYPE:) and which parts of ROM each spoken answer had. */
+export function readTutorExtras(scores: string): {
+  type: string | null;
+  rom: { r: boolean; o: boolean; m: boolean }[];
+} {
+  const type = /(?:^|\n)\s*[*_]*TYPE[*_]*\s*:\s*([^\n]+)/i.exec(scores)?.[1]?.trim() ?? null;
+  const rom: { r: boolean; o: boolean; m: boolean }[] = [];
+  const yes = (v: string | undefined) => !!v && /^(yes|y|✓|✔|true)/i.test(v.trim());
+  for (const line of scores.split(/\r?\n/)) {
+    if (!/\bROM\b/i.test(line)) continue;
+    const get = (k: string) => new RegExp(`\\b${k}\\s*[=:]\\s*([^\\s,;]+)`, "i").exec(line)?.[1];
+    const r = get("R"), o = get("O"), m = get("M");
+    if (r || o || m) rom.push({ r: yes(r), o: yes(o), m: yes(m) });
+  }
+  return { type, rom };
 }
 
 /** Copies a message for the chat that is already open (no new tab). */
@@ -314,6 +442,7 @@ export async function copyOnly(text: string): Promise<boolean> {
     return false;
   }
 }
+
 
 /** What the app can read back from the tutor's reply: the overall opinion and the
  *  mistakes in the agreed format. Anything else stays as text. */

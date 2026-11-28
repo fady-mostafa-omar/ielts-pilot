@@ -7,17 +7,24 @@ a file when its attempt is deleted."""
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.plan import _stored
 from app.context import Ctx
 from app.db import utcnow
-from app.models import ContentItem, PlanTask, SkillLevel, SpeakingAttempt, WritingAttempt
+from app.models import (
+    Card,
+    ContentItem,
+    PlanTask,
+    SkillLevel,
+    SpeakingAttempt,
+    WritingAttempt,
+)
 
 router = APIRouter(prefix="/api/v1")
 
@@ -423,3 +430,41 @@ def delete_speaking(attempt_id: int, ctx: Ctx) -> dict:
         _sync_level(session, row, "speaking", "")
         session.delete(row)
     return {"deleted": attempt_id, "recording": recording, "model_recording": model}
+
+
+@router.get("/tutor-context")
+def tutor_context(ctx: Ctx, skill: Literal["writing", "speaking"]) -> dict:
+    """v0.0.19 (owner, 2026-11-28, D-050): what the tutor should know about the learner, for
+    the opening message — the AI outside the app knows only what the app tells it: what he
+    studied this week, his most repeated mistakes, his last marks in this lab."""
+    since = utcnow() - timedelta(days=7)
+    with ctx.session_factory() as session:
+        videos = ("W1", "W2", "-") if skill == "writing" else ("S", "-")
+        studied = list(session.scalars(
+            select(ContentItem.title).where(
+                ContentItem.kind == "video", ContentItem.completed_at >= since,
+                ContentItem.skill.in_(videos), ContentItem.grp.not_in(("phrases",)))
+            .order_by(ContentItem.completed_at.desc()).limit(6)))
+        tests = list(session.scalars(
+            select(ContentItem.title).where(
+                ContentItem.kind == "test", ContentItem.completed_at >= since,
+                ContentItem.skill == skill)
+            .order_by(ContentItem.completed_at.desc()).limit(4)))
+        section = "writing" if skill == "writing" else "speaking"
+        codes = session.execute(
+            select(Card.code, func.count()).where(
+                Card.kind == "mistake", Card.code != "", Card.section == section)
+            .group_by(Card.code).order_by(func.count().desc(), Card.code).limit(3)).all()
+        top = []
+        for code, n in codes:
+            card = session.scalars(select(Card).where(Card.kind == "mistake", Card.code == code,
+                                                      Card.section == section)
+                                   .order_by(Card.created_at.desc()).limit(1)).first()
+            top.append({"code": code, "count": int(n),
+                        "example": f"{card.front} → {card.meaning}"[:160] if card else ""})
+        model = WritingAttempt if skill == "writing" else SpeakingAttempt
+        marks = [m for m in session.scalars(
+            select(model.tutor_overall).where(model.tutor_overall.is_not(None))
+            .order_by(model.updated_at.desc()).limit(3))]
+        return {"studied": studied, "tests": tests, "top_mistakes": top,
+                "recent_marks": [float(m) for m in marks]}

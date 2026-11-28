@@ -61,6 +61,7 @@ export interface StudyTarget {
   labCount?: number; // answers planned in the task
   labParts?: (1 | 2 | 3)[]; // v0.0.13: speaking parts the task practises
   labTest?: boolean; // v0.0.14: the lab's question comes from a named test (D-044)
+  labStep?: string; // v0.0.19: a warm-up step on the ladder, e.g. "B-T2" (D-050)
   queue?: QueueContent; // planner-4: videos / novel / practice tests opened directly
 }
 
@@ -500,11 +501,13 @@ export function StudyScreen(props: {
   }, [currentItem, finishCurrent]);
   const onNovelPage = useNovelPage(currentItem?.kind === "novel" ? currentItem : null);
   // v0.0.10: every speaking task starts with a one-minute recording (owner, 2026-11-03)
-  // (v0.0.13: the short Part 1 / Part 2 lab tasks record in the lab itself)
+  // (v0.0.13: the short Part 1 / Part 2 lab tasks record in the lab itself;
+  //  v0.0.19: so does the daily warm-up, S-STEP — no second recording before it)
   const [recorded, setRecorded] = useState(
     !(focus && (study.activityCode ?? "").startsWith("S-")) ||
       study.activityCode === "S-P1" ||
-      study.activityCode === "S-P2",
+      study.activityCode === "S-P2" ||
+      study.activityCode === "S-STEP",
   );
   const videoPosition = useVideoEnded(currentItem, onVideoEnded);
   // v0.0.16 (owner, 2026-11-04): a video once seen never comes back, so every day brings
@@ -1027,6 +1030,7 @@ export function StudyScreen(props: {
                   planTaskId={focus?.task.id ?? null}
                   opened={openedWriting}
                   onChanged={labChanged}
+                  step={study.labStep ?? null}
                 />
               </div>
             )}
@@ -1060,6 +1064,7 @@ export function StudyScreen(props: {
                       onChanged={labChanged}
                       test={labTest.test}
                       onShowQuestion={showPage}
+                      step={study.labStep ?? null}
                     />
                   )}
                 />

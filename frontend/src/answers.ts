@@ -203,6 +203,10 @@ tr{break-inside:avoid}
 .part .better .en{color:#0f5132;font-weight:600}
 .part .why{font-size:9pt;color:#4a5565}
 .full{border-inline-start:4px solid #0f766e;background:#f0fdf4}
+.part .head{background:#f6f8fb;align-items:center}
+.role{display:inline-block;font-size:8pt;font-weight:700;color:#0f6e5b;background:#e3f3ef;border-radius:999px;padding:0 8px;direction:ltr}
+.rom{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:5px;color:#fff;font-weight:700;font-size:8.5pt}
+.rom-r{background:#12806a}.rom-o{background:#f5c542;color:#3d2f00}.rom-m{background:#e6f4f0;color:#0f6e5b;border:1px solid #b3e0d4}
 .files li{font-size:9pt;unicode-bidi:plaintext}
 .foot{margin-top:22px;padding-top:8px;border-top:1px solid #e3e8f0;color:#6b7280;font-size:8pt}
 `;
@@ -261,8 +265,18 @@ export async function answerHtml(doc: AnswerDoc, audio: string[], i18n: I18n): P
       sections.push(
         model.parts
           .map(
-            (p, i) =>
-              `<div class="part"><div class="row mine"><span class="lab">${i + 1} · ${esc(t("pdf_mine"))}</span>${en(p.mine)}</div><div class="row better"><span class="lab">${esc(t("pdf_better"))}</span>${en(p.better)}</div>${p.why ? `<div class="row why"><span class="lab">${esc(t("pdf_why"))}</span><div dir="${textDir(p.why)}">${esc(p.why)}</div></div>` : ""}</div>`,
+            (p, i) => {
+              const head = p.role || p.q
+                ? `<div class="row head">${p.role ? `<span class="role">${esc(p.role)}</span>` : ""}${p.q ? en(p.q) : ""}</div>`
+                : "";
+              const better = p.r || p.o || p.m
+                ? (["r", "o", "m"] as const)
+                    .filter((k) => p[k])
+                    .map((k) => `<div class="row better"><span class="lab"><span class="rom rom-${k}">${k.toUpperCase()}</span></span>${en(p[k] ?? "")}</div>`)
+                    .join("")
+                : `<div class="row better"><span class="lab">${esc(t("pdf_better"))}</span>${en(p.better)}</div>`;
+              return `<div class="part">${head}<div class="row mine"><span class="lab">${i + 1} · ${esc(t("pdf_mine"))}</span>${en(p.mine)}</div>${better}${p.why ? `<div class="row why"><span class="lab">${esc(t("pdf_why"))}</span><div dir="${textDir(p.why)}">${esc(p.why)}</div></div>` : ""}</div>`;
+            },
           )
           .join(""),
       );

@@ -239,8 +239,16 @@ The owner's screenshot showed Daily English Listening (DLK-11) opening the old p
 - [x] «إيه اللي في البرنامج» on the library page, with the library's own numbers
 - [x] v0.0.18 published (2026-11-28): Windows and Linux CI green, the .deb installed and started on Ubuntu 22.04 and 24.04
 
+## v0.0.19 — The labs on a ladder (D-050)
+- [x] Writing and speaking warm-ups from the first day: stages A, B, C (5, 10, 15 minutes), each a real piece of the exam, then the exam in full
+- [x] Where today's piece sits in the exam; the book's paragraph plan with our own sentence starters; ROM and the three tenses in speaking
+- [x] One question at a time; the opening message carries level, stage, this week's study and repeated mistakes
+- [x] Approximate warm-up marks, never a level (migration 0014); counted apart in «تقدّمي»
+- [x] Speaking tutor choice (ChatGPT or Gemini); Win + H on Windows
+- [x] Phrase-video task only on as many days as there are videos; no daily prompt repeats
+
 ## Next (agreed 2026-11-28, in this order)
-- **v0.0.19 — the labs:** writing and speaking from day one on a ladder (stages A, B, C, then the exam in full), one question at a time, ROM and the three tenses in speaking, the book's paragraph plans in writing, the tutor's opening message carries the learner's level, stage, this week's study and most repeated mistakes; the phrase-video task only on as many days as there are videos; no task repeats by accident (checked over a whole plan). Approximate marks in the warm-ups, never counted as a level
+- ~~**v0.0.19 — the labs:** writing and speaking from day one on a ladder (stages A, B, C, then the exam in full), one question at a time, ROM and the three tenses in speaking, the book's paragraph plans in writing, the tutor's opening message carries the learner's level, stage, this week's study and most repeated mistakes; the phrase-video task only on as many days as there are videos; no task repeats by accident (checked over a whole plan). Approximate marks in the warm-ups, never counted as a level~~ — done above
 - **v0.0.20 — from the book:** «اعرف امتحانك» and a first-day task; reading and listening cards before tests; a passage timer for reading by target band; Task 1 trend words; the spaced-repetition explainer
 - **v0.0.21 — follow-up:** a daily reminder; a weekly report as PDF with a short text to send to someone who follows the learner up
 

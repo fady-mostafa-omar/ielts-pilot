@@ -144,6 +144,7 @@ export interface WritingAttempt {
   level_id: number | null;
   test_key: string | null; // v0.0.14: the named question (D-044)
   test_title: string | null; // v0.0.17
+  step: string | null; // v0.0.19: the warm-up step
   model_answer: string; // v0.0.17: the tutor's model answer (editable)
   pdf_file: string | null; // v0.0.17: the PDF saved in Documents/IELTS Band Up/إجاباتي
   plan_task_id: number | null;
@@ -167,6 +168,7 @@ export interface SpeakingAttempt {
   level_id: number | null;
   test_key: string | null; // v0.0.14: the named test (D-044)
   test_title: string | null; // v0.0.17
+  step: string | null; // v0.0.19: the warm-up step
   model_answer: string; // v0.0.17
   model_recording: string | null; // v0.0.17: the learner reading the model answer aloud
   pdf_file: string | null; // v0.0.17
@@ -545,9 +547,9 @@ export type TaskContent =
       count: number;
       minutes?: number;
     }
-  | { kind: "writing"; task: 0 | 1 | 2; count: number; test?: boolean }
+  | { kind: "writing"; task: 0 | 1 | 2; count: number; test?: boolean; step?: string }
   | { kind: "cards"; deck: CardDeck }
-  | { kind: "speaking"; parts: (1 | 2 | 3)[]; test?: boolean };
+  | { kind: "speaking"; parts: (1 | 2 | 3)[]; test?: boolean; step?: string };
 
 export type TestSeries = "samples" | "practice" | "lab";
 
@@ -629,6 +631,8 @@ export type ProgressCountKey =
   | "writing_t1"
   | "writing_t2"
   | "speaking"
+  | "warmup_writing"
+  | "warmup_speaking"
   | "hours";
 
 export interface ProgressCount {

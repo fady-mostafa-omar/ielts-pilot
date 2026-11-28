@@ -103,6 +103,8 @@ const COUNT_ICONS: Record<ProgressCountKey, Parameters<typeof Icon>[0]["name"]> 
   writing_t1: "pen",
   writing_t2: "pen",
   speaking: "mic",
+  warmup_writing: "pen",
+  warmup_speaking: "mic",
   hours: "clock",
 };
 
