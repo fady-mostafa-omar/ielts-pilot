@@ -48,9 +48,10 @@ def _label(session, row, label: str) -> str:
 
 
 def _sync_level(session, row, skill: str, label: str) -> None:
-    """The tutor's overall mark as a level entry (D-043): made, changed or removed with it."""
+    """The tutor's overall mark as a level entry (D-043): made, changed or removed with it.
+    A warm-up's marks are approximate and never a level (owner, 2026-11-05, D-050)."""
     level = session.get(SkillLevel, row.level_id) if row.level_id else None
-    if row.tutor_overall is None:
+    if row.tutor_overall is None or getattr(row, "step", None):
         if level is not None:
             session.delete(level)
         row.level_id = None
@@ -86,6 +87,15 @@ def _band(value: float | None) -> float | None:
     return value
 
 
+STEP = re.compile(r"^[ABC]-(T[12]|P[123]|P23)$")  # v0.0.19: warm-up steps (D-050)
+
+
+def _step(value: str | None) -> str | None:
+    if value is not None and not STEP.match(value):
+        raise ValueError("a warm-up step such as A-T2 or C-P23")
+    return value
+
+
 class WritingIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -93,6 +103,9 @@ class WritingIn(BaseModel):
     prompt: str = Field(default="", max_length=5000)
     plan_task_id: int | None = None
     test_key: str | None = Field(default=None, max_length=200)  # v0.0.14: named question
+    step: str | None = Field(default=None, max_length=10)  # v0.0.19: a warm-up, not the exam
+
+    _valid_step = field_validator("step")(classmethod(lambda cls, v: _step(v)))
 
 
 class WritingPatch(BaseModel):
@@ -131,6 +144,7 @@ class WritingOut(BaseModel):
     level_id: int | None
     test_key: str | None
     test_title: str | None = None  # v0.0.17: the named test's title, for the PDF
+    step: str | None = None  # v0.0.19: the warm-up step
     model_answer: str
     pdf_file: str | None
     plan_task_id: int | None
@@ -165,7 +179,8 @@ def new_writing(body: WritingIn, ctx: Ctx) -> WritingOut:
         _check_task(session, body.plan_task_id)
         _check_test(session, body.test_key)
         row = WritingAttempt(task=body.task, prompt=body.prompt, plan_task_id=body.plan_task_id,
-                             test_key=body.test_key, created_at=now, updated_at=now)
+                             test_key=body.test_key, step=body.step, created_at=now,
+                             updated_at=now)
         session.add(row)
         session.flush()
         return _writing_out(row, session)
@@ -255,6 +270,9 @@ class SpeakingIn(BaseModel):
     notes: str = Field(default="", max_length=5000)
     plan_task_id: int | None = None
     test_key: str | None = Field(default=None, max_length=200)  # v0.0.14: named test
+    step: str | None = Field(default=None, max_length=10)  # v0.0.19: a warm-up, not the exam
+
+    _valid_step = field_validator("step")(classmethod(lambda cls, v: _step(v)))
 
     @field_validator("recording")
     @classmethod
@@ -322,6 +340,7 @@ class SpeakingOut(BaseModel):
     level_id: int | None
     test_key: str | None
     test_title: str | None = None  # v0.0.17: the named test's title, for the PDF
+    step: str | None = None  # v0.0.19: the warm-up step
     model_answer: str
     model_recording: str | None
     pdf_file: str | None
@@ -355,7 +374,7 @@ def new_speaking(body: SpeakingIn, ctx: Ctx) -> SpeakingOut:
             part=body.part, prompt=body.prompt, recording=body.recording, seconds=body.seconds,
             transcript=body.transcript, self_rating_json=json.dumps(body.self_rating),
             notes=body.notes, plan_task_id=body.plan_task_id, test_key=body.test_key,
-            created_at=now, updated_at=now,
+            step=body.step, created_at=now, updated_at=now,
         )
         session.add(row)
         session.flush()

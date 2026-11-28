@@ -21,7 +21,7 @@ import math
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 
-GENERATOR = "planner-10"  # v0.0.14: tests by name, official samples (D-044)
+GENERATOR = "planner-11"  # v0.0.19: the labs' ladder from day one (D-050)
 SKILLS = ("listening", "reading", "writing", "speaking")
 HOURS_PER_BAND = 100  # owner, 2026-11-03: fixed, not edited, not learned (D-043)
 DEV_SHARE = {"foundation": 0.75, "development": 0.6, "exam": 0.35}
@@ -79,6 +79,8 @@ class PlanInputs:
     plan_start: date
     hours_done: float = 0.0
     exam_format: str = "computer"  # D-037: computer | paper
+    # v0.0.19: Dalilk's daily-phrase videos not seen before today; the task stops with them
+    phrase_videos_left: int = 10
 
     def key(self) -> dict:
         data = asdict(self)
@@ -378,10 +380,25 @@ TEXT = {
         "SAMPLE.do": "بعد الفيديوهات: نماذج الأسئلة الرسمية من ielts.org، كل نموذج نوع سؤال. حل، وافتح ملف الإجابات، واكتب عدد الصح. النماذج بتتسجّل في صفحة «تقدّمي» ومش بتغيّر مستواك.",
         "W-T1x.do": "اكتب {n} إجابة Task 1 في معمل الكتابة، كل واحدة على سؤال باسمه (الرسمي الأول، وبعده Cambridge): 20 دقيقة (150 كلمة على الأقل) + 10 دقايق تصحيح مع المدرّس الذكي.",
         "W-T2x.do": "اكتب {n} إجابة Task 2 في معمل الكتابة، كل واحدة على سؤال باسمه (الرسمي الأول، وبعده Cambridge): 40 دقيقة (250 كلمة على الأقل) + 10 دقايق تصحيح مع المدرّس الذكي.",
+        # v0.0.19 (owner, 2026-11-05/28, D-050): the labs from the first day, on a ladder
+        "stage": {"A": "المرحلة أ", "B": "المرحلة ب", "C": "المرحلة ج"},
+        "W-STEP.title": "تسخين الكتابة: Task {task} · {stage}",
+        "S-STEP.title": "تسخين المحادثة: {part} · {stage}",
+        "W-STEP.A-T2": "سؤال Task 2 حقيقي، والمطلوب رأيك وسبب في جملتين أو تلاتة بس. ده جزء من المقدمة في الامتحان.",
+        "W-STEP.A-T1": "رسم Task 1 حقيقي، والمطلوب جملتين بتقارن فيهم رقمين. دي جملة من فقرة التفاصيل في الامتحان.",
+        "W-STEP.B-T2": "فقرة Task 2 كاملة: فكرة ← سبب ← مثال ← نتيجة. دي فقرة من فقرتين في المقال.",
+        "W-STEP.B-T1": "مقدمة Task 1 (إعادة صياغة السؤال) والـ Overview (الاتجاه العام).",
+        "W-STEP.C-T2": "مقدمة Task 2 وأول فقرة، بالوقت.",
+        "W-STEP.C-T1": "مقدمة Task 1 والـ Overview وأول فقرة تفاصيل، بالوقت.",
+        "S-STEP.A-P1": "سؤال Part 1 واحد، وإجابتك حوالي نص دقيقة بطريقة ROM.",
+        "S-STEP.B-P1": "سؤالين Part 1، سؤال سؤال، بسرعة الامتحان وبطريقة ROM.",
+        "S-STEP.B-P2": "Part 2 مصغّر: نص دقيقة تحضير ودقيقة كلام.",
+        "S-STEP.C-P23": "Part 2 بوقته الحقيقي (دقيقة تحضير ودقيقتين كلام) وبعده سؤال Part 3، بالأزمنة الثلاثة.",
+        "STEP.reason": "كل يوم جزء من شكل الامتحان الحقيقي، وبيكبر كل كام أسبوع لحد ما توصل للامتحان كامل بوقته.",
         "W-DEV.title": "كتابة يومية",
         "W-DEV.do": "اكتب 5 جمل أو أكتر عن يومك أو عن اللي سمعته وقريته النهارده.",
         "S-PHRASE.title": "العبارات اليومية (فيديو)",
-        "S-PHRASE.do": "ابدأ بتسجيل دقيقة عن يومك أو عرّف نفسك، وبعدين فيديو العبارات اليومية بالترتيب وردّد العبارات بصوت عالي.",
+        "S-PHRASE.do": "فيديو العبارات اليومية اللي عليه الدور: ردّد العبارات بصوت عالي. كل فيديو مرة واحدة بس.",
         "T-STRAT.title": "تكنيكات {skill}",
         "T-STRAT.do": "اتفرج على فيديو تكنيكات {skill} من سلسلة أهم التكنيكات، واكتب أهم 3 تركات "
         "في الملاحظات.",
@@ -468,10 +485,25 @@ TEXT = {
         "SAMPLE.do": "After the videos: the official sample questions from ielts.org, one question type each. Answer, open the answer key and type how many you got right. Samples are kept on «My progress» and do not change your level.",
         "W-T1x.do": "Write {n} Task 1 answers in the writing lab, each on a named question (the official one first, then Cambridge): 20 minutes (at least 150 words) + 10 minutes of marking with the AI tutor.",
         "W-T2x.do": "Write {n} Task 2 answers in the writing lab, each on a named question (the official one first, then Cambridge): 40 minutes (at least 250 words) + 10 minutes of marking with the AI tutor.",
+        # v0.0.19 (owner, 2026-11-05/28, D-050)
+        "stage": {"A": "stage A", "B": "stage B", "C": "stage C"},
+        "W-STEP.title": "Writing warm-up: Task {task} · {stage}",
+        "S-STEP.title": "Speaking warm-up: {part} · {stage}",
+        "W-STEP.A-T2": "A real Task 2 question; write only your opinion and one reason, in two or three sentences. In the exam this is part of the introduction.",
+        "W-STEP.A-T1": "A real Task 1 chart; write two sentences comparing two figures. In the exam this is one sentence of a details paragraph.",
+        "W-STEP.B-T2": "One whole Task 2 paragraph: idea → reason → example → result. The essay has two of these.",
+        "W-STEP.B-T1": "The Task 1 introduction (the question in your words) and the overview (the main trend).",
+        "W-STEP.C-T2": "The Task 2 introduction and the first body paragraph, timed.",
+        "W-STEP.C-T1": "The Task 1 introduction, overview and first details paragraph, timed.",
+        "S-STEP.A-P1": "One Part 1 question; answer for about half a minute using ROM.",
+        "S-STEP.B-P1": "Two Part 1 questions, one at a time, at the exam's pace, using ROM.",
+        "S-STEP.B-P2": "A short Part 2: half a minute to prepare and one minute to speak.",
+        "S-STEP.C-P23": "Part 2 at its real time (one minute to prepare, two to speak), then a Part 3 question, using the three tenses.",
+        "STEP.reason": "Every day a piece of the real exam, growing every few weeks until you do the whole exam at its real time.",
         "W-DEV.title": "Daily writing",
         "W-DEV.do": "Write 5 sentences or more about your day or what you heard and read today.",
         "S-PHRASE.title": "Daily phrases (video)",
-        "S-PHRASE.do": "Start with a one-minute recording about your day or yourself, then the next daily-phrases video. Repeat the phrases out loud.",
+        "S-PHRASE.do": "The next daily-phrases video: repeat the phrases out loud. Each video once only.",
         "T-STRAT.title": "{skill} techniques",
         "T-STRAT.do": "Watch the {skill} techniques video and note the top 3 tricks.",
         "L-PRAC.title": "Timed listening practice",
@@ -683,25 +715,73 @@ def phase_of(inputs: PlanInputs) -> str:
     return "exam"
 
 
-def split_dev(dev: int) -> dict[str, int]:
-    """Development minutes split 30:20:5:5 (writing and speaking each 1/12, at least 5)."""
-    out = max(WRITE_DEV, _round5(dev / 12)) if dev >= 30 else 0
-    listening = _round5((dev - 2 * out) * 0.6)
+LADDER = {"A": 1, "B": 2, "C": 3}  # writing and speaking minutes, times the stage's base
+
+
+def split_dev(dev: int, stage: str = "A") -> dict[str, int]:
+    """Development minutes split 30:20:5:5 (writing and speaking each 1/12, at least 5).
+    v0.0.19 (owner's choice "ب", 2026-11-05): on the ladder, writing and speaking grow from
+    5 to 10 to 15 minutes (an hour's development), from the rest of the hour — stage B from
+    the novel, stage C half and half (one podcast stage and the novel)."""
+    base = max(WRITE_DEV, _round5(dev / 12)) if dev >= 30 else 0
+    out = base * LADDER.get(stage, 1)
+    listening = _round5((dev - 2 * base) * 0.6)
+    if stage == "C" and dev - 2 * out >= 2 * STAGE_MINUTES:
+        rest = dev - 2 * out
+        listening = max(STAGE_MINUTES, round(rest / 2 / STAGE_MINUTES) * STAGE_MINUTES)
+    listening = min(listening, max(0, dev - 2 * out - 10))
     reading = dev - 2 * out - listening
     return {"listening": listening, "reading": reading, "writing": out, "speaking": out}
 
 
-def dev_minutes(daily: int) -> dict[str, int]:
+def dev_minutes(daily: int, stage: str = "A") -> dict[str, int]:
     """Development time on Dalilk's ratio (his 3-hour day: 1 h development + 2 h on the
     week's skill) and never under one hour (D-039, owner 2026-11-03): 2 h -> 30/20/5/5 + 1 h
     focus, 3 h -> 30/20/5/5 + 2 h, 6 h -> 60/40/10/10 + 4 h."""
     dev = min(daily, max(DEV_HOUR, _round5(daily / 3)))
-    return split_dev(dev)
+    return split_dev(dev, stage)
+
+
+def ladder_stage(inputs: PlanInputs, d: date) -> str:
+    """v0.0.19 (D-050): A in the first half of the development weeks, B in the second half,
+    C in the exam weeks (a squeezed plan is all exam weeks)."""
+    code, _, _, _ = week_info(inputs, d)
+    if not code.startswith("dev"):
+        return "C"
+    seq = week_plan(inputs)["sequence"]
+    dev_total = sum(1 for w, _ in seq if w.startswith("dev"))
+    i = (week_start(d) - week_start(inputs.plan_start)).days // 7
+    dev_index = sum(1 for w, _ in seq[:i] if w.startswith("dev"))
+    return "A" if dev_index < -(-dev_total // 2) else "B"
+
+
+_PHRASE_DAYS: dict[str, frozenset[date]] = {}
+
+
+def phrase_days(inputs: PlanInputs) -> frozenset[date]:
+    """The days of the daily-phrase videos: the first development-week study days from today,
+    one per video not seen yet — after the last video the task is gone (owner, 2026-11-05)."""
+    key = json.dumps({"today": inputs.today, **inputs.key()}, default=str, sort_keys=True)
+    if key in _PHRASE_DAYS:
+        return _PHRASE_DAYS[key]
+    days: list[date] = []
+    last = last_study_date(inputs)
+    d = max(inputs.today, inputs.plan_start)
+    end = last if last is not None else d + timedelta(days=7 * DEFAULT_WEEKS)
+    while len(days) < inputs.phrase_videos_left and d <= end:
+        if is_study_day(inputs, d) and day_kind(inputs, d) == "study":
+            if week_info(inputs, d)[0].startswith("dev"):
+                days.append(d)
+        d += timedelta(days=1)
+    if len(_PHRASE_DAYS) > 64:
+        _PHRASE_DAYS.clear()
+    _PHRASE_DAYS[key] = frozenset(days)
+    return _PHRASE_DAYS[key]
 
 
 def daily_split(inputs: PlanInputs) -> dict[str, int]:
     """Today's minutes by part, for the charts: development hour + focus block."""
-    dev = dev_minutes(inputs.daily_minutes)
+    dev = dev_minutes(inputs.daily_minutes, ladder_stage(inputs, inputs.today))
     focus = max(0, inputs.daily_minutes - sum(dev.values()))
     code, _, _, _ = week_info(inputs, inputs.today)
     split = {
@@ -973,7 +1053,7 @@ def day_blocks(inputs: PlanInputs, d: date) -> tuple[str, list[Block]]:
                             {"kind": "videos", "groups": ["core"], "skills": ["L", "R", "W1",
                              "W2", "S"], "minutes": minutes, "review": True})]
 
-    dev = dev_minutes(inputs.daily_minutes)
+    dev = dev_minutes(inputs.daily_minutes, ladder_stage(inputs, d))
     focus = inputs.daily_minutes - sum(dev.values())
     code, _, k, _ = week_info(inputs, d)
     tail, focus = _dev_tail(inputs, t, d, dev, code.startswith("dev"), focus)
@@ -1032,36 +1112,48 @@ def _dev_tail(inputs: PlanInputs, t: dict, d: date, dev: dict[str, int], in_dev_
     tail.append(Block("reading", "reading", "R-EXT", dev["reading"], STORIES,
                       t["R-EXT.title"], t["R-EXT.do"], dev_reason,
                       {"kind": "novel", "level": novel_level(level)}))
+    # v0.0.19 (owner, 2026-11-05/28, D-050): the writing and speaking labs every day, a piece
+    # of the real exam on the ladder A → B → C; none on a final full-test day, and none for
+    # the skill whose exam week it is (the focus time does it in full). Task 2 and Task 1
+    # take turns, as do Part 1 and a short Part 2 in stage B.
+    kind = day_kind(inputs, d)
+    code, _, k, _ = week_info(inputs, d)
+    stage = ladder_stage(inputs, d)
+    turn = ((week_start(d) - week_start(inputs.plan_start)).days // 7 + k) % 2
+    spare = 0
     if dev["writing"]:
-        tail.append(Block("output", "writing", "W-DEV", dev["writing"], None,
-                          t["W-DEV.title"], t["W-DEV.do"], dev_reason,
-                          {"kind": "writing", "task": 0, "count": 1}))
-    if dev["speaking"]:
-        # the speaking lab step by step (owner, 2026-11-03): phrase videos in the first
-        # development weeks, Part 1 in the lab from the reading weeks (every other day) and
-        # in the exam weeks, Part 2 in the second round
-        code, rnd, k, _ = week_info(inputs, d)
-        lab = None
-        if day_kind(inputs, d) == "final_mock":
-            lab = None
-        elif code == "devR" and k % 2 == 1:
-            lab = 1
-        elif not in_dev_week:
-            lab = 2 if rnd >= 2 else 1
-        if lab is not None:
-            tail.append(Block("output", "speaking", f"S-P{lab}", dev["speaking"], SPEAK_IELTS,
-                              t[f"S-P{lab}.title"], t[f"S-P{lab}.do"], dev_reason,
-                              {"kind": "speaking", "parts": [lab]}))
-        elif in_dev_week and focus >= PHRASE_VIDEO_MINUTES:
-            focus -= PHRASE_VIDEO_MINUTES - dev["speaking"]
-            tail.append(Block("output", "speaking", "S-PHRASE", PHRASE_VIDEO_MINUTES, None,
-                              t["S-PHRASE.title"], t["S-PHRASE.do"], dev_reason,
-                              {"kind": "videos", "groups": ["phrases"], "skills": ["S"],
-                               "count": 1}))
+        if kind == "final_mock" or code == "W":
+            spare += dev["writing"]
         else:
-            tail.append(Block("output", "speaking", "S-FLU", dev["speaking"],
-                              SPEAK_EASY if level is not None and level < 5.5 else SPEAK_IELTS,
-                              t["S-FLU.title"], t["S-FLU.do"], dev_reason))
+            task = 2 if turn == 0 else 1
+            step = f"{stage}-T{task}"
+            tail.append(Block("output", "writing", "W-STEP", dev["writing"], None,
+                              t["W-STEP.title"].format(task=task, stage=t["stage"][stage]),
+                              t[f"W-STEP.{step}"], t["STEP.reason"],
+                              {"kind": "writing", "task": task, "count": 1, "step": step}))
+    if dev["speaking"]:
+        if kind == "final_mock" or code == "S":
+            spare += dev["speaking"]
+        else:
+            part = {"A": "P1", "B": "P1" if turn == 0 else "P2", "C": "P23"}[stage]
+            step = f"{stage}-{part}"
+            label = "Part 2 + Part 3" if part == "P23" else f"Part {part[1]}"
+            tail.append(Block("output", "speaking", "S-STEP", dev["speaking"], SPEAK_IELTS,
+                              t["S-STEP.title"].format(part=label, stage=t["stage"][stage]),
+                              t[f"S-STEP.{step}"], t["STEP.reason"],
+                              {"kind": "speaking", "step": step,
+                               "parts": [2, 3] if part == "P23" else [int(part[1])]}))
+    if spare:
+        reading = next(b for b in tail if b.activity_code == "R-EXT")
+        reading.minutes += spare
+    # Dalilk's ten daily-phrase videos: a task of their own, from the focus time, only on as
+    # many days as there are videos left (owner, 2026-11-05: nothing seen comes back)
+    if in_dev_week and d in phrase_days(inputs) and focus >= PHRASE_VIDEO_MINUTES:
+        focus -= PHRASE_VIDEO_MINUTES
+        tail.append(Block("output", "speaking", "S-PHRASE", PHRASE_VIDEO_MINUTES, None,
+                          t["S-PHRASE.title"], t["S-PHRASE.do"], dev_reason,
+                          {"kind": "videos", "groups": ["phrases"], "skills": ["S"],
+                           "count": 1}))
     return tail, focus
 
 
@@ -1091,7 +1183,7 @@ def content_minutes(inputs: PlanInputs, max_days: int = 400) -> dict:
     end = inputs.exam_date - timedelta(days=1) if inputs.exam_date else last
     out = {"podcast": 0, "novel": 0, "video": 0, "phrase_videos": 0, "tests": 0,
            "test_minutes": 0, "writing_t1": 0, "writing_t2": 0, "full_tests": 0,
-           "samples": 0, "speaking": 0, "days": 0}
+           "samples": 0, "speaking": 0, "warmup_writing": 0, "warmup_speaking": 0, "days": 0}
     day = inputs.today
     for _ in range(max_days):
         if day > end:
@@ -1120,6 +1212,8 @@ def content_minutes(inputs: PlanInputs, max_days: int = 400) -> dict:
                 else:
                     out["tests"] += c.get("count", 1)
                     out["test_minutes"] += b.minutes
+            elif ck in ("writing", "speaking") and c.get("step"):
+                out[f"warmup_{ck}"] += 1  # v0.0.19: a warm-up on the ladder
             elif ck == "writing" and c.get("task") in (1, 2):
                 out[f"writing_t{c['task']}"] += c.get("count", 1)
             elif ck == "speaking":

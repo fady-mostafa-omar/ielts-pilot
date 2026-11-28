@@ -160,6 +160,7 @@ def test_progress_counts_how_many_of_how_many(client: TestClient) -> None:
     assert counts["phrase_videos"]["total"] == 10
     assert counts["words"]["total"] == 350 and counts["phrases"]["total"] == 150
     assert counts["samples"]["total"] == 18
+    assert counts["warmup_writing"] == {"key": "warmup_writing", "done": 0, "total": 0}
     sample = _queue(client, skills="listening", series="samples", limit=1)[0]
     client.post("/api/v1/practice-results", json={"content_id": sample["id"], "correct": 3,
                                                   "total": 4})
@@ -177,3 +178,17 @@ def test_library_summary_counts_our_own_library(client: TestClient) -> None:
     assert 40 <= got["technique_videos"] < 60 and got["samples"] == 18
     assert got["mocks"] == 11 and got["lr_tests"] > 400
     assert got["writing_questions"] > 200 and got["speaking_questions"] > 200
+
+
+def test_warmups_are_counted_apart(client: TestClient) -> None:
+    """v0.0.19: the ladder's warm-ups have their own "done of total"; a warm-up is not a
+    full Task 2 answer."""
+    from tests.conftest import VALID_PROFILE
+    client.put("/api/v1/profile", json={**VALID_PROFILE, "study_minutes_per_day": 180,
+                                        "exam_date": "2027-03-20"})
+    w = client.post("/api/v1/writing", json={"task": 2, "step": "A-T2"}).json()
+    client.patch(f"/api/v1/writing/{w['id']}", json={"text": "I agree.", "submit": True})
+    counts = {c["key"]: c for c in client.get("/api/v1/progress").json()["counts"]}
+    assert counts["warmup_writing"]["done"] == 1 and counts["warmup_writing"]["total"] > 10
+    assert counts["writing_t2"]["done"] == 0
+    assert counts["warmup_speaking"]["total"] > 10

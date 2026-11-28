@@ -487,9 +487,10 @@ def test_listening_development_week() -> None:
     assert blocks[0].content == {"kind": "videos", "groups": ["dev"], "skills": ["L"],
                                  "minutes": 10}
     assert blocks[1].content == {"kind": "podcast", "feed": "dalilk_ielts"}
-    # development hour last (its podcast time joins the focus podcast task), with the
-    # daily-phrases video in development weeks
-    assert codes(blocks)[2:] == ["V-CARDS", "V-PHRASES", "R-EXT", "W-DEV", "S-PHRASE"]
+    # development hour last (its podcast time joins the focus podcast task): the writing and
+    # speaking warm-ups (v0.0.19), and the daily-phrases video of its own
+    assert codes(blocks)[2:] == ["V-CARDS", "V-PHRASES", "R-EXT", "W-STEP", "S-STEP",
+                                 "S-PHRASE"]
     assert blocks[-1].content["groups"] == ["phrases"]
     _, later = day_blocks(p4(), week(0, 2))  # Monday: no intro video
     assert codes(later)[0] == "L-EXT" and later[0].minutes > 60
@@ -656,35 +657,72 @@ def test_word_cards_every_study_day_from_the_focus_time() -> None:
             assert len(cards) == 1 and cards[0].minutes == planner.CARDS_MINUTES, (daily, n)
             assert cards[0].content == {"kind": "cards", "deck": "word"}
             assert sum(b.minutes for b in blocks) == daily
-            # development keeps Dalilk's ratio: writing and speaking untouched
-            dev = planner.dev_minutes(daily)
-            assert sum(b.minutes for b in blocks if b.activity_code == "W-DEV") == dev["writing"]
+            # development keeps the ladder's writing time (v0.0.19), except in the writing week
+            i = p4(daily_minutes=daily)
+            dev = planner.dev_minutes(daily, planner.ladder_stage(i, day))
+            if planner.week_info(i, day)[0] != "W":
+                assert sum(b.minutes for b in blocks if b.activity_code == "W-STEP") == (
+                    dev["writing"])
     # a one-hour day has no focus time: the cards come out of the novel
     kind, blocks = day_blocks(p4(daily_minutes=60), SAT + timedelta(days=1))
     assert "V-CARDS" in codes(blocks) and sum(b.minutes for b in blocks) == 60
 
 
-def test_daily_phrases_and_the_speaking_lab_step_by_step() -> None:
-    i = p4()
-    _, dev_l = day_blocks(i, week(0, 1))
-    assert "V-PHRASES" in codes(dev_l) and "S-PHRASE" in codes(dev_l)
-    phrases = [b for b in dev_l if b.activity_code == "V-PHRASES"][0]
-    assert phrases.minutes == planner.PHRASE_MINUTES
-    assert phrases.content == {"kind": "cards", "deck": "phrase"}
-    # reading development weeks: Part 1 in the lab every other day
-    lab_days = [codes(day_blocks(i, week(2, k))[1]) for k in range(6)]
-    assert any("S-P1" in c for c in lab_days) and any("S-PHRASE" in c for c in lab_days)
-    # exam weeks: Part 1 in the first round, Part 2 in the second
-    _, exam1 = day_blocks(i, week(4, 2))
-    assert "S-P1" in codes(exam1) and "S-FLU" not in codes(exam1)
-    _, exam2 = day_blocks(i, week(8, 2))
-    assert "S-P2" in codes(exam2)
-    p2 = [b for b in exam2 if b.activity_code == "S-P2"][0]
-    assert p2.content == {"kind": "speaking", "parts": [2]}
-    # the speaking week: all three parts in the lab
-    _, speak = day_blocks(i, week(7, 2))
+def test_the_labs_ladder_from_day_one() -> None:
+    """v0.0.19 (owner, 2026-11-05/28, D-050): writing and speaking every day, a piece of the
+    exam on a ladder A → B → C, growing 5 → 10 → 15 minutes (choice "ب"), then the exam in
+    full in its own weeks."""
+    i = p4()  # 12 weeks: devL devL devR devR, then two exam rounds
+    def step(day, code):
+        b = next((b for b in day_blocks(i, day)[1] if b.activity_code == code), None)
+        return (b.content["step"], b.minutes) if b else None
+    assert planner.dev_minutes(180, "B") == {"listening": 30, "reading": 10, "writing": 10,
+                                             "speaking": 10}
+    assert planner.dev_minutes(180, "C") == {"listening": 15, "reading": 15, "writing": 15,
+                                             "speaking": 15}
+    assert planner.dev_minutes(360, "C")["writing"] == 30
+    # stage A: the first two development weeks
+    a = [step(week(w, k), "W-STEP") for w in (0, 1) for k in range(6)]
+    assert {x[0] for x in a} == {"A-T1", "A-T2"} and {x[1] for x in a} == {5}
+    assert {step(week(0, k), "S-STEP") for k in range(6)} == {("A-P1", 5)}
+    # stage B: Part 1 and a short Part 2 take turns, ten minutes each
+    b = {step(week(2, k), "S-STEP") for k in range(6)}
+    assert b == {("B-P1", 10), ("B-P2", 10)}
+    assert {step(week(3, k), "W-STEP")[0] for k in range(6)} == {"B-T1", "B-T2"}
+    # stage C: the exam weeks, Part 2 at its real time then Part 3
+    _, day = day_blocks(i, week(4, 2))
+    s = next(b for b in day if b.activity_code == "S-STEP")
+    assert s.content == {"kind": "speaking", "step": "C-P23", "parts": [2, 3]}
+    assert s.minutes == 15
+    # the writing week does writing in full, the speaking week speaking in full
+    w_week = next(w for w in range(4, 12) if planner.week_info(i, week(w, 2))[0] == "W")
+    s_week = next(w for w in range(4, 12) if planner.week_info(i, week(w, 2))[0] == "S")
+    assert step(week(w_week, 2), "W-STEP") is None and step(week(w_week, 2), "S-STEP")
+    assert step(week(s_week, 2), "S-STEP") is None
+    _, speak = day_blocks(i, week(s_week, 2))
     prac = [b for b in speak if b.activity_code == "S-PRAC"][0]
     assert prac.content == {"kind": "speaking", "parts": [1, 2, 3], "test": True}
+    # the day keeps its length
+    assert all(sum(b.minutes for b in day_blocks(i, week(w, 2))[1]) == 180 for w in range(12))
+
+
+def test_nothing_repeats_by_accident_over_a_whole_plan() -> None:
+    """v0.0.19 (owner, 2026-11-05): the phrase videos on as many days as there are videos, and
+    no more "write 5 sentences about your day" or "record a minute about your day"."""
+    for left in (10, 3, 0):
+        i = p4(phrase_videos_left=left)
+        found = {"S-PHRASE": 0}
+        d = SAT
+        while d < EXAM12:
+            kind, blocks = day_blocks(i, d)
+            for b in blocks:
+                assert b.activity_code not in ("W-DEV", "S-FLU"), (d, b.activity_code)
+                if b.activity_code in ("W-STEP", "S-STEP"):
+                    assert b.content and b.content["step"], d
+                if b.activity_code == "S-PHRASE":
+                    found["S-PHRASE"] += 1
+            d += timedelta(days=1)
+        assert found["S-PHRASE"] == left
 
 
 def test_official_samples_on_short_and_long_technique_days() -> None:

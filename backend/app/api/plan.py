@@ -177,7 +177,20 @@ def _inputs(session: Session, today: date) -> planner.PlanInputs:
         plan_start=settings.plan_start or today,
         hours_done=_hours_since(session, _hours_baseline(session)),
         exam_format=settings.exam_format or "computer",
+        phrase_videos_left=_phrase_videos_left(session, today),
     )
+
+
+def _phrase_videos_left(session: Session, today: date) -> int:
+    """v0.0.19: the daily-phrase videos not seen before today (one seen today still counts,
+    so today's plan does not change under the learner's feet)."""
+    start = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
+    return int(session.scalar(
+        select(func.count()).select_from(ContentItem).where(
+            ContentItem.kind == "video", ContentItem.grp == "phrases",
+            ContentItem.active.is_(True),
+            (ContentItem.completed_at.is_(None)) | (ContentItem.completed_at >= start),
+        )) or 0)
 
 
 def _content_totals(session: Session | None, inputs: planner.PlanInputs) -> dict:
@@ -224,6 +237,8 @@ def _content_totals(session: Session | None, inputs: planner.PlanInputs) -> dict
         "tests": minutes["tests"],
         "samples": minutes["samples"],  # v0.0.14: the official sample questions (D-044)
         "speaking": minutes["speaking"],  # v0.0.17: speaking-lab tasks
+        "warmup_writing": minutes["warmup_writing"],  # v0.0.19: the ladder's warm-ups
+        "warmup_speaking": minutes["warmup_speaking"],
         "full_tests": minutes["full_tests"],
         "writing_t1": minutes["writing_t1"],
         "writing_t2": minutes["writing_t2"],

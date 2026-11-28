@@ -304,11 +304,17 @@ def _done_of(session) -> list[dict]:
     tests_done = scalar(select(func.count()).select_from(ContentItem).where(
         ContentItem.kind == "test", ContentItem.completed_at.is_not(None),
         ~((ContentItem.provider == "official") & (ContentItem.grp == "sample"))))
+    full = WritingAttempt.step.is_(None)  # v0.0.19: warm-ups are counted apart
     w1 = scalar(select(func.count()).select_from(WritingAttempt).where(
-        WritingAttempt.task == 1, WritingAttempt.status == "submitted"))
+        WritingAttempt.task == 1, WritingAttempt.status == "submitted", full))
     w2 = scalar(select(func.count()).select_from(WritingAttempt).where(
-        WritingAttempt.task == 2, WritingAttempt.status == "submitted"))
-    sp = scalar(select(func.count()).select_from(SpeakingAttempt))
+        WritingAttempt.task == 2, WritingAttempt.status == "submitted", full))
+    sp = scalar(select(func.count()).select_from(SpeakingAttempt).where(
+        SpeakingAttempt.step.is_(None)))
+    ww = scalar(select(func.count()).select_from(WritingAttempt).where(
+        WritingAttempt.status == "submitted", WritingAttempt.step.is_not(None)))
+    sw = scalar(select(func.count()).select_from(SpeakingAttempt).where(
+        SpeakingAttempt.step.is_not(None)))
     rows = [
         ("podcast", episodes, episodes + planned.get("episodes", 0)),
         ("novels", novels, min(novels_all, novels + planned.get("novels", 0))),
@@ -325,6 +331,8 @@ def _done_of(session) -> list[dict]:
         ("writing_t1", w1, w1 + planned.get("writing_t1", 0)),
         ("writing_t2", w2, w2 + planned.get("writing_t2", 0)),
         ("speaking", sp, sp + planned.get("speaking", 0)),
+        ("warmup_writing", ww, ww + planned.get("warmup_writing", 0)),
+        ("warmup_speaking", sw, sw + planned.get("warmup_speaking", 0)),
     ]
     out = [{"key": k, "done": int(d), "total": int(max(d, t))} for k, d, t in rows]
     if est is not None and est.total_hours:

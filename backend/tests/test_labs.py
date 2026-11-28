@@ -150,3 +150,22 @@ def test_model_answer_and_its_recording(client: TestClient) -> None:
     assert named["test_title"] == "Cambridge IELTS 21 Academic — Writing Test 1"
     listed = client.get("/api/v1/writing", params={"limit": 1}).json()[0]
     assert listed["test_title"] == named["test_title"]
+
+
+def test_warmup_marks_are_never_a_level(client: TestClient) -> None:
+    """v0.0.19 (owner, 2026-11-05/28, D-050): a warm-up's marks are approximate."""
+    assert client.post("/api/v1/writing", json={"task": 2, "step": "Z-T2"}).status_code == 422
+    w = client.post("/api/v1/writing", json={"task": 2, "step": "B-T2"}).json()
+    assert w["step"] == "B-T2"
+    client.patch(f"/api/v1/writing/{w['id']}", json={"text": "One paragraph.", "submit": True})
+    r = client.patch(f"/api/v1/writing/{w['id']}", json={"tutor_overall": 5.5,
+                                                          "scores": {"lexical": 5.5}})
+    assert r.json()["tutor_overall"] == 5.5
+    assert client.get("/api/v1/skill-levels").json()["current"]["writing"] is None
+    s = client.post("/api/v1/speaking", json={"part": 1, "step": "A-P1"}).json()
+    client.patch(f"/api/v1/speaking/{s['id']}", json={"tutor_overall": 6.0})
+    assert client.get("/api/v1/skill-levels").json()["current"]["speaking"] is None
+    # the exam in full still counts
+    full = client.post("/api/v1/speaking", json={"part": 1}).json()
+    client.patch(f"/api/v1/speaking/{full['id']}", json={"tutor_overall": 6.0})
+    assert client.get("/api/v1/skill-levels").json()["current"]["speaking"]["band"] == 6.0

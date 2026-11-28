@@ -426,6 +426,7 @@ class WritingAttempt(Base):
     # 0013 (D-048): the tutor's model answer (the owner's ideas at his target band) and the PDF
     model_answer: Mapped[str] = mapped_column(Text, default="", server_default="")
     pdf_file: Mapped[str | None] = mapped_column(String(200))
+    step: Mapped[str | None] = mapped_column(String(10))  # 0014: warm-up step, e.g. "B-T2"
     plan_task_id: Mapped[int | None] = mapped_column(
         ForeignKey("plan_tasks.id", ondelete="SET NULL")
     )
@@ -461,6 +462,7 @@ class SpeakingAttempt(Base):
     model_answer: Mapped[str] = mapped_column(Text, default="", server_default="")
     model_recording: Mapped[str | None] = mapped_column(String(100))
     pdf_file: Mapped[str | None] = mapped_column(String(200))
+    step: Mapped[str | None] = mapped_column(String(10))  # 0014: warm-up step, e.g. "A-P1"
     plan_task_id: Mapped[int | None] = mapped_column(
         ForeignKey("plan_tasks.id", ondelete="SET NULL")
     )
