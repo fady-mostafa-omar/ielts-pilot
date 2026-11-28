@@ -246,6 +246,7 @@ The owner's screenshot showed Daily English Listening (DLK-11) opening the old p
 - [x] Approximate warm-up marks, never a level (migration 0014); counted apart in «تقدّمي»
 - [x] Speaking tutor choice (ChatGPT or Gemini); Win + H on Windows
 - [x] Phrase-video task only on as many days as there are videos; no daily prompt repeats
+- [x] v0.0.19 published (2026-11-28): Windows and Linux CI green, the .deb installed and started on Ubuntu 22.04 and 24.04
 
 ## Next (agreed 2026-11-28, in this order)
 - ~~**v0.0.19 — the labs:** writing and speaking from day one on a ladder (stages A, B, C, then the exam in full), one question at a time, ROM and the three tenses in speaking, the book's paragraph plans in writing, the tutor's opening message carries the learner's level, stage, this week's study and most repeated mistakes; the phrase-video task only on as many days as there are videos; no task repeats by accident (checked over a whole plan). Approximate marks in the warm-ups, never counted as a level~~ — done above
