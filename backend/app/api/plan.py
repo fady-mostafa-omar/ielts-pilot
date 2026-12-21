@@ -328,7 +328,7 @@ def _content_totals(session: Session | None, inputs: planner.PlanInputs) -> dict
         "novels": round(minutes["novel"] / planner.NOVEL_MINUTES),
         # v0.0.20 (D-051): the band-graded stories, the checkpoints and the days by phase
         "story_minutes": minutes["story"],
-        "stories": round(minutes["story"] / planner.NOVEL_MINUTES),
+        "stories": round(minutes["story"] / planner.STORY_MINUTES),
         "checkpoints": minutes["checkpoints"],
         "levelup_days": minutes["levelup_days"],
         "examprep_days": minutes["examprep_days"],

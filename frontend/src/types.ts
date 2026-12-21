@@ -618,7 +618,9 @@ export type TaskContent =
   // v0.0.20 (D-051): level-up
   | { kind: "writing"; phase: "levelup"; genre: WriteGenre; words: [number, number] }
   | { kind: "speaking"; phase: "levelup"; topic: SpeakTopic; seconds: number }
-  | { kind: "story"; bucket: StoryBucket; source: StorySource }
+  | { kind: "story"; bucket: StoryBucket; source: StorySource } // v0.0.20 days kept as they were
+  // v0.0.21 (owner): the band's next unread stories from the catalogue, one at a time
+  | { kind: "stories"; bucket: StoryBucket; count: number; providers?: StoryProvider[] }
   | { kind: "checkpoint" }
   | { kind: "review"; skill: Skill };
 
@@ -626,6 +628,7 @@ export type WriteGenre = "opinion" | "describe" | "compare" | "story";
 export type SpeakTopic =
   | "you" | "place" | "person" | "work" | "travel" | "memory" | "hobbies" | "food";
 export type StoryBucket = "b1" | "b2" | "c1";
+export type StoryProvider = "bc" | "linguapress";
 export type StorySource =
   | "bc_story" | "linguapress_inter" | "linguapress_stories" | "linguapress_advanced"
   | "nation_readers";
@@ -633,6 +636,8 @@ export type StorySource =
 export type TestSeries = "samples" | "practice" | "lab";
 
 export interface TestMeta {
+  story?: string; // v0.0.21: a story's own key (the same story at two bands) and its CEFR
+  cefr?: string;
   part?: number;
   qtype?: string;
   answer_url?: string;
@@ -737,7 +742,7 @@ export interface AnswersBridge {
 
 export interface ContentItem {
   id: number;
-  kind: "video" | "novel" | "test";
+  kind: "video" | "novel" | "test" | "story";
   key: string;
   title: string;
   grp: string;

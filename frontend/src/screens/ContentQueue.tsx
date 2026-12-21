@@ -22,14 +22,25 @@ import { savedLine, TestDetails, TestScoreForm } from "./Tests";
 /** A Dalilk novel takes about half an hour (owner, 2026-11-03). */
 export const NOVEL_MINUTES = 30;
 
-export type QueueContent = Extract<TaskContent, { kind: "videos" | "novel" | "tests" }> & {
+export type QueueContent = Extract<TaskContent, { kind: "videos" | "novel" | "tests" | "stories" }> & {
   /** from the Library: keeps going to the next item instead of ending the task */
   endless?: boolean;
 };
 
 export function isQueueContent(c: TaskContent | null | undefined): c is QueueContent {
-  return !!c && (c.kind === "videos" || c.kind === "novel" || c.kind === "tests");
+  return (
+    !!c && (c.kind === "videos" || c.kind === "novel" || c.kind === "tests" || c.kind === "stories")
+  );
 }
+
+/** v0.0.21: a short story with its exercises takes about twenty minutes (planner too). */
+export const STORY_MINUTES = 20;
+
+/** The sites of the stories, by the catalogue's provider. */
+export const STORY_SITES: Record<string, string> = {
+  bc: "British Council · Story zone",
+  linguapress: "Linguapress",
+};
 
 /** Dalilk's novel levels from the learner's mean band (same rule as the planner). */
 export function novelLevelOf(levels: Levels | null): NovelLevel {
@@ -71,6 +82,14 @@ export function libraryQueue(
 
 function params(c: QueueContent): Record<string, string | number | boolean | undefined> {
   if (c.kind === "novel") return { kind: "novel", level: c.level, limit: c.count ?? 1 };
+  if (c.kind === "stories") {
+    return {
+      kind: "story",
+      level: c.bucket,
+      limit: Math.max(1, c.count),
+      providers: c.providers?.join(",") || undefined,
+    };
+  }
   if (c.kind === "tests") {
     return {
       kind: "test",
@@ -359,7 +378,11 @@ export function QueueSide(props: {
 
   const novelLevel = content.kind === "novel" ? content.level : "beginner";
   const counter =
-    kind === "novel"
+    kind === "stories"
+      ? content.endless
+        ? t("q_next_story")
+        : t("q_story_of", { n: queue.index + 1, m: total })
+      : kind === "novel"
       ? total > 1
         ? t("q_novel_of", { n: queue.index + 1, m: total, level: t(`q_lvl_${novelLevel}`) })
         : t(LEVEL_KEY[novelLevel])
@@ -374,12 +397,19 @@ export function QueueSide(props: {
       {bonusLine}
       {savedBox}
       <span className="queue-counter">
-        <Icon name={kind === "videos" ? "play" : kind === "novel" ? "book" : "target"} size={14} />
+        <Icon name={kind === "videos" ? "play" : kind === "novel" || kind === "stories" ? "book" : "target"} size={14} />
         {counter}
       </span>
       <strong className="queue-current" dir="auto">
         {item.title}
       </strong>
+      {item.kind === "story" && (
+        <span className="muted small">
+          {STORY_SITES[item.provider] ?? item.provider}
+          {item.meta?.cefr ? <> · <bdi dir="ltr">{item.meta.cefr}</bdi></> : null}
+        </span>
+      )}
+      {item.kind === "story" && <p className="muted small">{t("q_story_hint")}</p>}
       {item.kind === "video" && item.note && (
         <p className="video-note small" dir="auto">
           {item.note}

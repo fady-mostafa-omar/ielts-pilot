@@ -402,7 +402,7 @@ function MistakesStep(props: {
                   )}
                 </label>
                 <div className="mc-row mc-wrong">
-                  <span className="mc-tag">{t("mc_wrong")}</span>
+                  <span className="mc-tag">{t(props.skill === "writing" ? "mc_wrong_w" : "mc_wrong")}</span>
                   <span dir="ltr" lang="en">
                     {m.wrong}
                   </span>

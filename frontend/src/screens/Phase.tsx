@@ -8,7 +8,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
 import { Icon, SKILL_STYLE, type IconName } from "../icons";
-import { BUCKETS, BUCKET_SOURCES, STORY_SOURCES, bucketOf } from "../phase";
 import { addDays, dayKey, daysUntil, formatHM, startOfDay, todayIso } from "../plan";
 import {
   SKILLS,
@@ -694,7 +693,9 @@ export function TestRunner(props: {
       onBack={props.onDone}
       sidebar={
         <div className="stack ph-runner">
-          <span className="pill">{t("ph_test_n_of", { n: index + 1, total: ORDER.length })}</span>
+          <span className="pill">
+            {props.chain ? t("ph_test_n_of", { n: index + 1, total: ORDER.length }) : t("ph_test_check")}
+          </span>
           <p className="muted small">{t(`pl_${test}_steps`)}</p>
           <QuickResult
             key={test}
@@ -1247,56 +1248,5 @@ export function DayChips(props: { tasks: (PlanTask | PreviewTask)[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/* ---------- the stories by band (Library) ---------- */
-
-export function StoriesByBand(props: { level: number | null; onOpen: (url: string, title: string) => void }) {
-  const { t, formatBand } = useI18n();
-  const mine = bucketOf(props.level);
-  return (
-    <section className="stack">
-      <div className="stack-xs">
-        <h2>{t("st_title")}</h2>
-        <p className="muted small">{t("st_sub")}</p>
-      </div>
-      <div className="ph-buckets">
-        {BUCKETS.map((b) => (
-          <article key={b.id} className={`card stack-xs${b.id === mine ? " ph-mine" : ""}`}>
-            <div className="row wrap">
-              <h3 className="grow">{t("st_range", { a: formatBand(b.from), b: formatBand(b.to) })}</h3>
-              <span className="ph-chip ok">≈ {b.cefr}</span>
-              {b.id === mine && props.level !== null && (
-                <span className="ph-chip here">{t("st_you", { b: formatBand(props.level) })}</span>
-              )}
-            </div>
-            <div className="ph-src">
-              <strong>{t("st_dalilk")}</strong>
-              <span className="muted small">{t(`st_dalilk_${b.id}` as "st_dalilk_b1")}</span>
-            </div>
-            {BUCKET_SOURCES[b.id].map((src) => (
-              <button
-                key={src}
-                className="ph-src ph-src-btn"
-                onClick={() => props.onOpen(STORY_SOURCES[src].url, STORY_SOURCES[src].name)}
-              >
-                <strong dir="ltr">{STORY_SOURCES[src].name}</strong>
-                <span className="muted small">{t(`st_${src}_${b.id}` as "st_bc_story_b1")}</span>
-              </button>
-            ))}
-          </article>
-        ))}
-      </div>
-      <article className="card stack-xs">
-        <h3>{t("st_how")}</h3>
-        <ul className="ph-list">
-          <li>{t("st_how_1")}</li>
-          <li>{t("st_how_2")}</li>
-          <li>{t("st_how_3")}</li>
-        </ul>
-        <p className="muted small">{t("st_source_note")}</p>
-      </article>
-    </section>
   );
 }

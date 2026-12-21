@@ -347,7 +347,7 @@ TEXT = {
         "L-BBC.title": "6 Minute English (BBC) بالمراحل الأربعة",
         "L-BBC.do": "حلقات 6 Minute English بنفس المراحل الأربعة: اسمع من غير النص، اسمع مع النص، شادوينج، واقرا النص وافهم الكلمات. الحلقة حوالي 6 دقايق، فبتاخد أكتر من حلقة. النص والكلمات من صفحة الحلقة على موقع BBC.",
         "R-STORY.title": "قراءة: قصة على قد مستواك",
-        "R-STORY.do": "قصة من مصدر على قد درجتك، بتتفتح من موقعها. اقراها، والكلمات الجديدة اكتبها في الملاحظات. المرة الجاية فصل من رواية دليلك.",
+        "R-STORY.do": "قصص قصيرة على قد درجتك من British Council وLinguapress، واحدة واحدة، بتتفتح من موقعها جوه البرنامج. اقرا القصة وحل تمارينها، والكلمات الجديدة ضيفها لكروتك. القصة اللي خلّصتها مبترجعش. المرة الجاية فصل من رواية دليلك.",
         "W-LANG.title": "كتابة: فقرة {genre}",
         "W-LANG.do": "سؤال واحد من المدرّس الذكي، وإنت تكتب فقرة {a}–{b} كلمة من غير وقت (المرحلة {n} من {m}، والطول بيزيد كل أسبوعين). المدرّس بيصحّح ويديك فقرة نموذجية بنفس الطول.",
         "S-LANG.title": "محادثة: {topic}",
@@ -471,7 +471,7 @@ TEXT = {
         "L-BBC.title": "6 Minute English (BBC) in four stages",
         "L-BBC.do": "6 Minute English episodes in the same four stages: listen without the transcript, with it, shadowing, then read it and learn the words. An episode is about 6 minutes, so you take more than one. The transcript and words are on the episode's BBC page.",
         "R-STORY.title": "Reading: a story at your level",
-        "R-STORY.do": "A story from a source at your band, opened on its own site. Read it and note new words. Next time: a chapter of a Dalilk novel.",
+        "R-STORY.do": "Short stories at your band from the British Council and Linguapress, one at a time, opened on their own site inside the app. Read each one and do its exercises; add new words to your cards. A story you finished never comes back. Next time: a chapter of a Dalilk novel.",
         "W-LANG.title": "Writing: a paragraph ({genre})",
         "W-LANG.do": "One question from the AI tutor; write a paragraph of {a}–{b} words, no time limit (step {n} of {m}; it grows every two weeks). The tutor marks it and gives you a model paragraph of the same length.",
         "S-LANG.title": "Speaking: {topic}",
@@ -1294,11 +1294,7 @@ def day_blocks(inputs: PlanInputs, d: date) -> tuple[str, list[Block]]:
 
 # The second story source by band (IELTS ↔ CEFR from ielts.org: 4–5 ≈ B1, 5.5–6.5 ≈ B2,
 # 7–8 ≈ C1); every story opens on its own site, nothing is copied (D-036).
-STORY_SOURCES = {
-    "b1": ("bc_story", "linguapress_inter"),
-    "b2": ("bc_story", "linguapress_stories"),
-    "c1": ("nation_readers", "linguapress_advanced"),
-}
+STORY_MINUTES = 20  # a short story with its exercises, about (v0.0.21)
 WRITE_GENRES = ("opinion", "describe", "compare", "story")
 SPEAK_TOPICS = ("you", "place", "person", "work", "travel", "memory", "hobbies", "food")
 BBC_FEED = "bbc_6min"
@@ -1375,12 +1371,13 @@ def _levelup_day(inputs: PlanInputs, t: dict, d: date) -> list[Block]:
         blocks.append(video)
         read -= 20
     if other:
+        # v0.0.21 (owner, 2026-12-21): the next unread stories of the band, one at a time,
+        # from the catalogue (British Council, Linguapress); never one read before
         bucket = story_bucket(level)
-        sources = STORY_SOURCES[bucket]
-        source = sources[(idx // 2) % len(sources)]
         blocks.append(Block("reading", "reading", "R-STORY", read, None, t["R-STORY.title"],
                             t["R-STORY.do"], reason,
-                            {"kind": "story", "bucket": bucket, "source": source}))
+                            {"kind": "stories", "bucket": bucket,
+                             "count": max(1, round(read / STORY_MINUTES))}))
     else:
         blocks.append(Block("reading", "reading", "R-EXT", read, STORIES, t["R-EXT.title"],
                             t["R-EXT.do"], reason,
@@ -1508,7 +1505,7 @@ def content_minutes(inputs: PlanInputs, max_days: int = 400) -> dict:
                 out["podcast"] += b.minutes
             elif ck == "novel":
                 out["novel"] += b.minutes
-            elif ck == "story":
+            elif ck in ("story", "stories"):
                 out["story"] += b.minutes
             elif ck == "checkpoint":
                 out["checkpoints"] += 1

@@ -235,3 +235,23 @@ def test_0015_adds_the_bbc_feed_and_downgrade_drops_it(tmp_path: Path) -> None:
         feeds = [r[0] for r in conn.execute(text("SELECT feed FROM podcast_episodes"))]
     assert feeds == ["dalilk_ielts"]
     engine.dispose()
+
+
+def test_0016_adds_stories_and_downgrade_drops_them(tmp_path: Path) -> None:
+    _make_db_at(tmp_path, "0015")
+    settings = settings_for(tmp_path)
+    create_app(settings)  # upgrades to head and syncs the catalogue
+    engine = make_engine(settings.db_path)
+    with engine.connect() as conn:
+        stories = conn.execute(text("SELECT count(*) FROM content_items WHERE kind = 'story'"))
+        assert stories.scalar() >= 40
+    cfg = _config()
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0015")
+    with engine.connect() as conn:
+        left = conn.execute(text("SELECT count(*) FROM content_items WHERE kind = 'story'"))
+        assert left.scalar() == 0
+        kinds = {r[0] for r in conn.execute(text("SELECT DISTINCT kind FROM content_items"))}
+    assert kinds <= {"video", "novel", "test"}
+    engine.dispose()

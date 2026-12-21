@@ -1,4 +1,5 @@
-"""Content catalogue for planner-4 (D-036): videos, novels and practice tests.
+"""Content catalogue for planner-4 (D-036): videos, novels, practice tests and (v0.0.21)
+short stories.
 
 The CSV files in content/catalog/items/ hold facts only (ids, titles, durations, levels,
 URLs). They are synced into `content_items` at start; the owner's progress (started,
@@ -21,6 +22,7 @@ from app.models import ContentItem
 log = logging.getLogger("ielts_pilot.content")
 
 NOVEL_LEVELS = ("beginner", "intermediate", "upper")
+STORY_BUCKETS = ("b1", "b2", "c1")  # IELTS 4-5, 5.5-6.5, 7-8 (phase.ts BUCKETS)
 PUBLUU = "https://publuu.com/flip-book/232773/{id}/page/1?embed"
 YOUTUBE = "https://www.youtube.com/watch?v={id}"
 
@@ -88,6 +90,25 @@ def catalogue(directory: Path | None = None) -> list[dict]:
                 "sort": int(r["order"]),
                 "duration_seconds": None,
                 "url": PUBLUU.format(id=r["book_id"].strip()),
+            }
+        )
+    # v0.0.21 (owner, 2026-12-21): short stories by band — titles and links only (D-036),
+    # each read on its own site, one at a time, never twice
+    for r in _read(directory / "stories.csv"):
+        rows.append(
+            {
+                "kind": "story",
+                "key": r["story_id"].strip(),
+                "title": r["title"].strip(),
+                "grp": r["source"].strip(),
+                "skill": "reading",
+                "level": r["bucket"].strip(),
+                "provider": r["source"].strip(),
+                "sort": int(r["order"]),
+                "duration_seconds": None,
+                "url": r["url"].strip(),
+                "meta_json": json.dumps({"story": r["story"].strip(), "cefr": r["cefr"].strip()},
+                                        sort_keys=True, ensure_ascii=False),
             }
         )
     for r in _read(directory / "practice_tests.csv"):
@@ -177,6 +198,31 @@ def sync(session: Session, directory: Path | None = None) -> int:
     return changed
 
 
+def story_key(item: ContentItem) -> str:
+    return meta(item).get("story", item.key)
+
+
+def _stories(session: Session, base, bucket: str | None, providers: list[str] | None,
+             limit: int | None) -> list[ContentItem]:
+    """The next stories: the band asked for, then the bands above, then the ones below once
+    those are read. A story read at one band is not offered again at another (the British
+    Council tells the same story at A2/B1 and B2/C1)."""
+    done = {story_key(c) for c in session.scalars(
+        select(ContentItem).where(ContentItem.kind == "story",
+                                  ContentItem.completed_at.is_not(None)))}
+    start = STORY_BUCKETS.index(bucket) if bucket in STORY_BUCKETS else 0
+    order = list(STORY_BUCKETS[start:]) + list(reversed(STORY_BUCKETS[:start]))
+    if providers:
+        base = base.where(ContentItem.provider.in_(providers))
+    for lv in order:
+        found = [c for c in session.scalars(base.where(ContentItem.level == lv)
+                                            .order_by(ContentItem.sort))
+                 if c.completed_at is not None or story_key(c) not in done]
+        if found:
+            return found[: limit or 1]
+    return []
+
+
 def novel_level(mean_band: float | None) -> str:
     """Dalilk's three novel levels from the learner's mean band (CURRICULUM §4b)."""
     if mean_band is None or mean_band < 5.0:
@@ -212,6 +258,8 @@ def queue(
         base = base.where(ContentItem.skill.in_(skills))
     if groups:
         base = base.where(ContentItem.grp.in_(groups))
+    if kind == "story":
+        return _stories(session, base, level, providers, limit)
     if kind == "novel":
         levels = list(NOVEL_LEVELS[NOVEL_LEVELS.index(level) :]) if level else list(NOVEL_LEVELS)
         for lv in levels:

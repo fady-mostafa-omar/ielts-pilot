@@ -511,19 +511,21 @@ def test_level_up_sources_take_turns() -> None:
     assert block(first, "R-EXT").content == {"kind": "novel", "level": "intermediate"}
     _, second = day_blocks(i, week(0, 1))
     assert block(second, "L-EXT").content == {"kind": "podcast", "feed": "bbc_6min"}
-    assert block(second, "R-STORY").content == {"kind": "story", "bucket": "b2",
-                                                "source": "bc_story"}
+    assert block(second, "R-STORY").content["kind"] == "stories"
+    assert block(second, "R-STORY").content["bucket"] == "b2"
     assert block(second, "T-VID").content["skills"] == ["R"]  # day 1: "how to read"
     _, fourth = day_blocks(i, week(0, 3))
-    assert block(fourth, "R-STORY").content["source"] == "linguapress_stories"
+    assert block(fourth, "R-STORY").content["kind"] == "stories"  # the next unread ones
     # the level picks the podcast, the novel and the story source
     low = p4(gate_level=4.5)
     assert block(day_blocks(low, week(0))[1], "L-EXT").content["feed"] == "dalilk_english"
     assert block(day_blocks(low, week(0))[1], "R-EXT").content["level"] == "beginner"
     assert block(day_blocks(low, week(0, 1))[1], "R-STORY").content["bucket"] == "b1"
     high = p4(gate_level=7.0)
-    assert block(day_blocks(high, week(0, 1))[1], "R-STORY").content == {
-        "kind": "story", "bucket": "c1", "source": "nation_readers"}
+    assert block(day_blocks(high, week(0, 1))[1], "R-STORY").content["bucket"] == "c1"
+    story = block(day_blocks(p4(gate_level=5.5), week(0, 1))[1], "R-STORY")
+    assert story.content == {"kind": "stories", "bucket": "b2",
+                             "count": max(1, round(story.minutes / planner.STORY_MINUTES))}
 
 
 def test_level_up_writing_and_speaking_at_your_level() -> None:

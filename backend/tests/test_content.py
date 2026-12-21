@@ -145,3 +145,50 @@ def test_series_count_and_video_notes(client: TestClient) -> None:
     practice = client.get("/api/v1/content/queue",
                           params={"kind": "video", "groups": "practice", "limit": 1}).json()[0]
     assert practice["note"].startswith("حل عملي")
+
+
+# ---------------------------------------------------------------- v0.0.21 stories
+
+
+def test_stories_catalogue_is_titles_and_links_by_band() -> None:
+    stories = [r for r in content.catalogue() if r["kind"] == "story"]
+    assert len(stories) == 42 and len({r["key"] for r in stories}) == 42
+    assert {r["level"] for r in stories} == set(content.STORY_BUCKETS)
+    assert {r["provider"] for r in stories} == {"bc", "linguapress"}
+    assert all(r["url"].startswith(("https://learnenglish.britishcouncil.org/",
+                                    "https://linguapress.com/")) for r in stories)
+
+
+def _story_queue(client: TestClient, **params) -> list[dict]:
+    return client.get("/api/v1/content/queue", params={"kind": "story", **params}).json()
+
+
+def test_stories_one_at_a_time_never_twice(client: TestClient) -> None:
+    first = _story_queue(client, level="b1")
+    assert len(first) == 1 and first[0]["level"] == "b1" and first[0]["meta"]["cefr"] == "A2/B1"
+    assert first[0]["title"] == "Bad blood"
+    client.post(f"/api/v1/content/{first[0]['id']}/done")
+    nxt = _story_queue(client, level="b1", limit=3)
+    assert nxt[0]["title"] == "The Prisoner" and len(nxt) == 3
+    assert all(s["id"] != first[0]["id"] for s in nxt)
+    # the same British Council story at B2/C1 is not offered again
+    b2 = _story_queue(client, level="b2", limit=30)
+    assert "bc:bad-blood" not in {s["meta"]["story"] for s in b2}
+    assert len(b2) == 18
+    # one site only (the Library's shelves)
+    lp = _story_queue(client, level="b2", providers="linguapress", limit=30)
+    assert {s["provider"] for s in lp} == {"linguapress"} and len(lp) == 10
+    count = client.get("/api/v1/content/count",
+                       params={"kind": "story", "level": "b1", "providers": "bc"}).json()
+    assert count == {"total": 9, "done": 1}
+    assert client.get("/api/v1/content/queue",
+                      params={"kind": "story", "level": "upper"}).status_code == 422
+
+
+def test_stories_go_up_then_down_when_a_band_is_read(client: TestClient) -> None:
+    with client.app.state.ctx.session_factory.begin() as session:
+        for item in session.scalars(select(ContentItem).where(
+                ContentItem.kind == "story", ContentItem.level == "c1")):
+            item.completed_at = item.created_at
+    down = _story_queue(client, level="c1")
+    assert len(down) == 1 and down[0]["level"] == "b2"

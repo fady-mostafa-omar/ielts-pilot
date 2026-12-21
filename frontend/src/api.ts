@@ -319,7 +319,7 @@ export const api = {
       method: "DELETE",
     }),
   phraseShown: (id: number) => request<Card>(`cards/${id}/shown`, { method: "POST" }),
-  contentCount: (params: { kind: string; groups?: string; skills?: string }) => {
+  contentCount: (params: { kind: string; groups?: string; skills?: string; level?: string; providers?: string }) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
     return request<{ total: number; done: number }>(`content/count?${q.toString()}`);

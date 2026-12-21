@@ -30,12 +30,5 @@ export const STORY_SOURCES: Record<StorySource, { name: string; url: string }> =
   },
 };
 
-/** What each band reads (in the order of the Library page): Dalilk's novels first. */
-export const BUCKET_SOURCES: Record<StoryBucket, StorySource[]> = {
-  b1: ["bc_story", "linguapress_inter"],
-  b2: ["bc_story", "linguapress_stories"],
-  c1: ["nation_readers", "linguapress_advanced"],
-};
-
 /** Dalilk's two quick tests at a checkpoint: about a quarter of an hour. */
 export const CHECK_MINUTES = 15;

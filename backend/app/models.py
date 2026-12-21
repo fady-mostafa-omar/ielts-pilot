@@ -242,13 +242,13 @@ CONTENT_KINDS = ("video", "novel", "test")
 
 
 class ContentItem(Base):
-    """A video, novel or practice test from the shipped catalogue (facts only, D-036),
+    """A video, novel, practice test or (0016) story from the shipped catalogue (facts only, D-036),
     with the owner's progress. Catalogue fields are refreshed at start; progress is kept."""
 
     __tablename__ = "content_items"
     __table_args__ = (
         UniqueConstraint("kind", "key", name="uq_content_kind_key"),
-        CheckConstraint("kind IN ('video', 'novel', 'test')", name="kind"),
+        CheckConstraint("kind IN ('video', 'novel', 'test', 'story')", name="kind"),
         Index("ix_content_kind_sort", "kind", "sort"),
     )
 

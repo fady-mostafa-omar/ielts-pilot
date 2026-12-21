@@ -15,7 +15,7 @@ from app.models import ContentItem
 
 router = APIRouter(prefix="/api/v1")
 
-Kind = Literal["video", "novel", "test"]
+Kind = Literal["video", "novel", "test", "story"]
 
 
 class ContentOut(BaseModel):
@@ -47,7 +47,9 @@ class PositionIn(BaseModel):
 
 def _out(item: ContentItem) -> ContentOut:
     out = ContentOut.model_validate(item, from_attributes=True)
-    if item.kind == "video":
+    if item.kind == "story":
+        out.meta = content.meta(item)  # {"story": …, "cefr": …}
+    elif item.kind == "video":
         out.note = content.video_note(item.key, item.grp, item.skill)
     elif item.kind == "test":
         out.meta = content.meta(item)
@@ -74,8 +76,9 @@ def get_queue(
     review: bool = False,
     series: Literal["samples", "practice", "lab"] | None = None,
 ) -> list[ContentOut]:
-    if level is not None and level not in content.NOVEL_LEVELS:
-        raise HTTPException(422, {"error": "bad_level", "message": "unknown novel level"})
+    levels = content.STORY_BUCKETS if kind == "story" else content.NOVEL_LEVELS
+    if level is not None and level not in levels:
+        raise HTTPException(422, {"error": "bad_level", "message": "unknown level"})
     with ctx.session_factory() as session:
         rows = content.queue(
             session,
@@ -94,17 +97,23 @@ def get_queue(
 
 @router.get("/content/count")
 def count_items(
-    ctx: Ctx, kind: Kind, groups: str | None = None, skills: str | None = None
+    ctx: Ctx, kind: Kind, groups: str | None = None, skills: str | None = None,
+    level: str | None = None, providers: str | None = None,
 ) -> dict:
-    """How many items a series holds and how many are done ("video 5 of 47")."""
+    """How many items a series holds and how many are done ("video 5 of 47"; v0.0.21: the
+    stories of a band and a site)."""
     with ctx.session_factory() as session:
         q = select(func.count()).select_from(ContentItem).where(
             ContentItem.kind == kind, ContentItem.active.is_(True))
-        g, s = _split(groups), _split(skills)
+        g, s, p = _split(groups), _split(skills), _split(providers)
         if g:
             q = q.where(ContentItem.grp.in_(g))
         if s:
             q = q.where(ContentItem.skill.in_(s))
+        if p:
+            q = q.where(ContentItem.provider.in_(p))
+        if level:
+            q = q.where(ContentItem.level == level)
         total = session.scalar(q) or 0
         done = session.scalar(q.where(ContentItem.completed_at.is_not(None))) or 0
         return {"total": total, "done": done}

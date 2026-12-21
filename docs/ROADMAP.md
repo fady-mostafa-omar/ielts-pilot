@@ -259,12 +259,22 @@ The owner's screenshot showed Daily English Listening (DLK-11) opening the old p
 - [x] Stories by band in the library; the plan's week as chips; why the time is shared like this
 - [x] v0.0.20 published (2026-12-21): Windows and Linux CI green, the .deb installed and started on Ubuntu 22.04 and 24.04
 
+## v0.0.21 — Fixes after testing 0.0.20 (D-052)
+- [x] Setup: level before target and time; the time step says whether the plan fits, the least daily time and three ways out
+- [x] Level-up weeks to the gate (target − 0.5)
+- [x] Dalilk's tests on their own full-window screen (setup, placement page, checkpoint)
+- [x] Tasks with their own screen open at once (no recording beside a phrase video)
+- [x] Words: Dalilk's new page read again (348 cards), 15 a day with counters, today's range when the page cannot be read
+- [x] Labs: copy only, Gemini by default; level-up writing and speaking grow every two weeks; model answers at the asked length and the target band; mistakes as blocks
+- [x] Library: listening shelf with BBC; reading shelf with stories by band, one at a time, never twice
+- [ ] v0.0.21 published
+
 ## Next (agreed 2026-12-21, in this order; images first, build after «ابدأ»)
-- **v0.0.21 — writing and speaking in both phases:** level-up's length ladder (15 → 30 → 45 → 60 s); exam prep's learn → see an example → try, questions easy → hard, fading support
-- **v0.0.22 — grammar:** 30 lessons in level-up (Dalilk's 17 rules, then about 13 from the British Council B1–B2 list): a quick check (80 % skips), one explainer video, the written rule, a test with the score typed, a second explainer and our own questions under 80 %
-- **v0.0.23 — exam prep in detail:** a technique video then a test of the same type; question-type pages; optional English channel videos after review
-- **v0.0.24 — from the book:** reading passage timing by target; question-type cards; Task 1 trend words; the dictionary and spaced-repetition explainer
-- **v0.0.25 — follow-up:** a weekly report as PDF and a message for a follower; a daily reminder; an hours counter
+- **v0.0.22 — writing and speaking in exam prep:** learn → see an example → try, questions easy → hard, fading support (level-up's length ladder came in v0.0.21)
+- **v0.0.23 — grammar:** 30 lessons in level-up (Dalilk's 17 rules, then about 13 from the British Council B1–B2 list): a quick check (80 % skips), one explainer video, the written rule, a test with the score typed, a second explainer and our own questions under 80 %
+- **v0.0.24 — exam prep in detail:** a technique video then a test of the same type; question-type pages; optional English channel videos after review
+- **v0.0.25 — from the book:** reading passage timing by target; question-type cards; Task 1 trend words; the dictionary and spaced-repetition explainer
+- **v0.0.26 — follow-up:** a weekly report as PDF and a message for a follower; a daily reminder; an hours counter
 - **v0.1:** the sources page, the introduction video when the owner asks, the rights review (including the name), Windows test
 
 ## Agreed 2026-11-28 (replaced by the list above on 2026-12-21)

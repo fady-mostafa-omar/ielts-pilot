@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
 import { ContentsCard } from "./Journey";
-import { StoriesByBand, usePhaseStatus } from "./Phase";
+import { usePhaseStatus } from "./Phase";
+import { ListeningShelf, ReadingShelf } from "./Shelves";
 import { Icon, SkillBadge } from "../icons";
 import {
   type CardDeck,
@@ -248,21 +249,11 @@ export function LibraryScreen(props: {
       {/* v0.0.18: what the app holds, in three columns */}
       <ContentsCard />
 
-      {/* v0.0.20 (D-051): the stories and novels by band */}
+      {/* v0.0.21 (owner, 2026-12-21): the listening and reading shelves — one item at a
+          time, nothing seen comes back, extra practice carries on from the plan's place */}
+      {(filter === "all" || filter === "listening") && <ListeningShelf onStudy={props.onStudy} />}
       {(filter === "all" || filter === "reading") && (
-        <StoriesByBand
-          level={status?.gate.level ?? null}
-          onOpen={(url, name) =>
-            props.onStudy({
-              title: name,
-              target: { url },
-              resource: null,
-              skill: "reading",
-              activityCode: null,
-              timer: true,
-            })
-          }
-        />
+        <ReadingShelf level={status?.gate.level ?? null} onStudy={props.onStudy} />
       )}
 
       {notebook && <MistakesNotebook onClose={() => setNotebook(false)} />}
