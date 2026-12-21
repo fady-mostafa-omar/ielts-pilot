@@ -30,7 +30,7 @@ def test_writing_draft_submit_and_opinion(client: TestClient) -> None:
     # owner, 2026-11-03 (D-043): the tutor's mark counts in the level, marked as the tutor's
     level = client.get("/api/v1/skill-levels").json()["current"]["writing"]
     assert level["band"] == 6.5 and level["source_type"] == "ai_tutor"
-    assert level["source_note"] == "ChatGPT · Writing Task 2"
+    assert level["source_note"] == "Gemini · Writing Task 2"  # the default tutor (v0.0.21)
     r = client.patch(f"/api/v1/writing/{a['id']}", json={"tutor_overall": 7.0})
     assert client.get("/api/v1/skill-levels").json()["current"]["writing"]["band"] == 7.0
     assert client.patch(f"/api/v1/writing/{a['id']}",
@@ -101,7 +101,7 @@ def test_mistakes_become_cards_and_same_code_comes_back(client: TestClient) -> N
 
 
 def test_tutor_setting(client: TestClient) -> None:
-    assert client.get("/api/v1/settings").json()["tutor"] == "chatgpt"
+    assert client.get("/api/v1/settings").json()["tutor"] == "gemini"  # v0.0.21 (owner)
     r = client.put("/api/v1/settings", json={"tutor": "claude"})
     assert r.status_code == 200 and r.json()["tutor"] == "claude"
     assert client.put("/api/v1/settings", json={"tutor": "bing"}).status_code == 422
@@ -113,7 +113,7 @@ def test_speaking_mark_counts_in_the_level(client: TestClient) -> None:
         "tutor_overall": 5.5, "scores": {"fluency": 5.5, "lexical": 5.5, "grammar": 5.0}})
     assert r.json()["scores"]["grammar"] == 5.0
     level = client.get("/api/v1/skill-levels").json()["current"]["speaking"]
-    assert level["band"] == 5.5 and level["source_note"] == "ChatGPT · Speaking Part 1"
+    assert level["band"] == 5.5 and level["source_note"] == "Gemini · Speaking Part 1"
     client.delete(f"/api/v1/speaking/{a['id']}")
     assert client.get("/api/v1/skill-levels").json()["current"]["speaking"] is None
 
@@ -202,3 +202,11 @@ def test_tutor_context_tells_the_tutor_what_it_cannot_see(client: TestClient) ->
     assert ctx["recent_marks"] == [6.0] and ctx["studied"] == []
     assert client.get("/api/v1/tutor-context",
                       params={"skill": "speaking"}).json()["top_mistakes"] == []
+
+
+def test_words_page_fallback_settings(client: TestClient) -> None:
+    s = client.get("/api/v1/settings").json()
+    assert s["words_page_next"] == 1 and s["words_page_day"] is None
+    r = client.put("/api/v1/settings", json={"words_page_next": 61, "words_page_day": "2026-12-21"})
+    assert r.status_code == 200 and r.json()["words_page_next"] == 61
+    assert client.put("/api/v1/settings", json={"words_page_next": 0}).status_code == 422

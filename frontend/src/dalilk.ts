@@ -33,6 +33,8 @@ export function parseWords(html: string): CardImportItem[] {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const out: CardImportItem[] = [];
   const seen = new Set<string>();
+  // v0.0.21: Dalilk's list has a few words twice (take, include); nothing seen comes back
+  const words = new Set<string>();
   let heading = "";
   for (const el of Array.from(doc.querySelectorAll("h1, h2, h3, h4, table"))) {
     if (el.tagName !== "TABLE") {
@@ -55,7 +57,9 @@ export function parseWords(html: string): CardImportItem[] {
     let index = 0;
     for (const row of rows) {
       if (row === head) continue;
-      const cells = Array.from(row.querySelectorAll("td")).map((c) => clean(c.textContent));
+      // v0.0.21 (owner's saved copy, 2026-12-21): the word now sits in a row header (th),
+      // so the cells are read in order, header cells included
+      const cells = Array.from(row.querySelectorAll("th, td")).map((c) => clean(c.textContent));
       const front = cells[iWord] ?? "";
       const meaning = cells[iMeaning] ?? "";
       if (!LATIN.test(front) || !ARABIC.test(meaning)) continue;
@@ -63,8 +67,10 @@ export function parseWords(html: string): CardImportItem[] {
       const n = Number.parseInt(cells[iNo] ?? "", 10);
       const number = Number.isFinite(n) && n > 0 ? n : index;
       const key = `${section}-${number}`;
-      if (seen.has(key)) continue;
+      const word = front.toLowerCase();
+      if (seen.has(key) || words.has(word)) continue;
       seen.add(key);
+      words.add(word);
       out.push({
         key,
         section,

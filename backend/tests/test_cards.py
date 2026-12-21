@@ -51,6 +51,9 @@ def test_new_cards_per_day_and_reviews_first(client: TestClient) -> None:
     for c in cards[:5]:
         review(client, c["id"], 4)
     assert len(today_cards(client)) == 10  # 5 of today's 15 new ones done
+    stats = client.get("/api/v1/cards/stats", params={"today": TODAY.isoformat()}).json()
+    assert stats["word"]["started"] == 5 and stats["word"]["new_today"] == 5
+    assert stats["word"]["new_per_day"] == 15
     tomorrow = TODAY + timedelta(days=1)
     nxt = today_cards(client, tomorrow)
     assert [c["front"] for c in nxt[:5]] == [f"word{i}" for i in range(1, 6)]  # reviews first

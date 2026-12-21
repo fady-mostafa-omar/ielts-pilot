@@ -4088,3 +4088,15 @@ html[dir="ltr"] .setup-chips li:not(:last-child)::after { content: "→"; }
 .ph-typed.stacked { padding: 12px; }
 .ph-typed.stacked .ph-field { width: 100%; }
 .ph-runner .pill { align-self: flex-start; }
+
+/* v0.0.21: word cards say how they go (image fix-e) */
+.cards-plan { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft);
+  border: 1px solid var(--accent-line); font-size: 14px; line-height: 1.7; }
+.cards-counts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cards-counts > div { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 2px; background: #fff; }
+.cards-counts b { font-size: 20px; }
+.words-range { margin: 12px 12px 0; padding: 12px 16px; border-radius: 14px; border: 2px solid var(--gold);
+  background: var(--gold-soft); }
+.words-range h3 { margin: 0; font-size: 20px; }
+.words-range p { margin: 0; }

@@ -46,12 +46,16 @@ DEFAULTS = {
     "plan_start": None,
     "interlude_seconds": 60,
     "exam_format": None,  # D-037: asked in setup; planner-4 assumes "computer" until set
-    "tutor": "chatgpt",  # D-026/D-042: the AI site the tutor prompt is pasted into
+    # D-026/D-042: the AI site the tutor prompt is pasted into; v0.0.21 (owner, 2026-12-21):
+    # Gemini by default — it read the audio files best in his tests
+    "tutor": "gemini",
     # v0.0.20 (D-051): the phase chosen (None: follow the gate), since when, and whether the
     # one-time «know your exam» screen was seen
     "phase": None,
     "phase_start": None,
     "know_exam_seen": None,
+    "words_page_next": 1,
+    "words_page_day": None,
 }
 RESTARTED_KEY = "plan_restarted_at"  # set by "start the plan again"; not an owner setting
 

@@ -26,7 +26,7 @@ import math
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 
-GENERATOR = "planner-12"  # v0.0.20: two phases, level-up then exam prep (D-051)
+GENERATOR = "planner-13"  # v0.0.21: level-up writing/speaking grow every two weeks
 SKILLS = ("listening", "reading", "writing", "speaking")
 HOURS_PER_BAND = 100  # owner, 2026-11-03: fixed, not edited, not learned (D-043)
 FINAL_MOCK_OFFSETS = (4, 3, 2)  # days before the exam
@@ -349,9 +349,9 @@ TEXT = {
         "R-STORY.title": "قراءة: قصة على قد مستواك",
         "R-STORY.do": "قصة من مصدر على قد درجتك، بتتفتح من موقعها. اقراها، والكلمات الجديدة اكتبها في الملاحظات. المرة الجاية فصل من رواية دليلك.",
         "W-LANG.title": "كتابة: فقرة {genre}",
-        "W-LANG.do": "سؤال واحد من المدرّس الذكي، وإنت تكتب فقرة {a}–{b} كلمة من غير وقت. المدرّس بيصحّح ويديك فقرة نموذجية.",
+        "W-LANG.do": "سؤال واحد من المدرّس الذكي، وإنت تكتب فقرة {a}–{b} كلمة من غير وقت (المرحلة {n} من {m}، والطول بيزيد كل أسبوعين). المدرّس بيصحّح ويديك فقرة نموذجية بنفس الطول.",
         "S-LANG.title": "محادثة: {topic}",
-        "S-LANG.do": "سؤال واحد عن {topic} من المدرّس الذكي، وإجابتك حوالي {s} ثانية بطريقة ROM، من غير وقت امتحان.",
+        "S-LANG.do": "سؤال واحد عن {topic} من المدرّس الذكي، وإجابتك حوالي {s} ثانية بطريقة ROM، من غير وقت امتحان (المرحلة {n} من {m}، والوقت بيزيد كل أسبوعين).",
         "genre": {"opinion": "رأي", "describe": "وصف", "compare": "مقارنة", "story": "قصة"},
         "topic": {"you": "حياتك", "place": "مكان", "person": "شخص", "work": "الشغل أو الدراسة",
                   "travel": "السفر", "memory": "ذكرى", "hobbies": "الهوايات", "food": "الأكل"},
@@ -389,7 +389,7 @@ TEXT = {
         "S-P2.title": "محادثة: Part 2 في المعمل",
         "S-P2.do": "كارت Part 2 من المدرّس: دقيقة تحضير ودقيقتين كلام، وبعدين ابعت كلامك للمدرّس يصحّحه.",
         "CARDS.title": "كلمات اليوم",
-        "CARDS.do": "كروت الكلمات: المراجعات الأول، وبعدين كلمات جديدة من أهم 350 كلمة. اقلب الكارت، اسمع النطق، واختار قد إيه كنت فاكرها.",
+        "CARDS.do": "كروت الكلمات: المراجعات الأول، وبعدين 15 كلمة جديدة بس من أهم 350 كلمة (مش كلهم مرة واحدة). اقلب الكارت، اسمع النطق، واختار قد إيه كنت فاكرها.",
         "CARDS.reason": "كل كلمة بترجعلك قبل ما تنساها بالظبط (تكرار متباعد). 10 دقايق من وقت التركيز، والتطوير زي ما هو.",
         "MOCKREV.title": "مراجعة غلطات الاختبار",
         "MOCKREV.do": "ارجع لكل سؤال غلطت فيه في الاختبار: ليه غلطت؟ واكتب التركة اللي كانت هتحله.",
@@ -473,9 +473,9 @@ TEXT = {
         "R-STORY.title": "Reading: a story at your level",
         "R-STORY.do": "A story from a source at your band, opened on its own site. Read it and note new words. Next time: a chapter of a Dalilk novel.",
         "W-LANG.title": "Writing: a paragraph ({genre})",
-        "W-LANG.do": "One question from the AI tutor; write a paragraph of {a}–{b} words, no time limit. The tutor marks it and gives you a model paragraph.",
+        "W-LANG.do": "One question from the AI tutor; write a paragraph of {a}–{b} words, no time limit (step {n} of {m}; it grows every two weeks). The tutor marks it and gives you a model paragraph of the same length.",
         "S-LANG.title": "Speaking: {topic}",
-        "S-LANG.do": "One question about {topic} from the AI tutor; answer for about {s} seconds using ROM, without exam timing.",
+        "S-LANG.do": "One question about {topic} from the AI tutor; answer for about {s} seconds using ROM, without exam timing (step {n} of {m}; it grows every two weeks).",
         "genre": {"opinion": "opinion", "describe": "description", "compare": "comparison",
                   "story": "story"},
         "topic": {"you": "your life", "place": "a place", "person": "a person",
@@ -516,7 +516,7 @@ TEXT = {
         "S-P2.title": "Speaking: Part 2 in the lab",
         "S-P2.do": "A Part 2 card from the tutor: one minute to prepare, two to speak, then send what you said for marking.",
         "CARDS.title": "Today's words",
-        "CARDS.do": "Word cards: reviews first, then new words from the 350. Flip the card, hear it, and say how well you knew it.",
+        "CARDS.do": "Word cards: reviews first, then only 15 new words from the 350 (not all at once). Flip the card, hear it, and say how well you knew it.",
         "CARDS.reason": "Each word comes back just before you would forget it (spaced repetition). 10 minutes from the focus time; development stays as it is.",
         "MOCKREV.title": "Review the test's mistakes",
         "MOCKREV.do": "Go back to every question you missed: why? Note the trick that would have solved it.",
@@ -1302,19 +1302,23 @@ STORY_SOURCES = {
 WRITE_GENRES = ("opinion", "describe", "compare", "story")
 SPEAK_TOPICS = ("you", "place", "person", "work", "travel", "memory", "hobbies", "food")
 BBC_FEED = "bbc_6min"
-LANG_WORDS = ((5.0, (25, 50)), (6.0, (80, 100)), (99.0, (120, 150)))
-LANG_SECONDS = ((5.0, 15), (6.0, 45), (99.0, 60))
+# v0.0.21 (owner, 2026-12-21): level-up writing starts at 30 words at most and grows every
+# two weeks of level-up; speaking the same way. The tutor's model answer keeps the same length.
+LANG_WORDS = ((20, 30), (40, 50), (60, 80), (80, 100), (120, 150))
+LANG_SECONDS = (15, 30, 45, 60)
+LANG_STEP_WEEKS = 2
+
+
+def lang_stage(inputs: PlanInputs, d: date) -> int:
+    """0, 1, 2 … : the two-week step of level-up that d falls in."""
+    weeks = (week_start(d) - week_start(levelup_start(inputs))).days // 7
+    return max(0, weeks) // LANG_STEP_WEEKS
 
 
 def story_bucket(level: float | None) -> str:
     if level is None or level < 5.5:
         return "b1"
     return "b2" if level < 7.0 else "c1"
-
-
-def _by_level(table: tuple, level: float | None):
-    lv = 0.0 if level is None else level
-    return next(v for top, v in table if lv < top)
 
 
 def _levelup_day(inputs: PlanInputs, t: dict, d: date) -> list[Block]:
@@ -1391,19 +1395,25 @@ def _levelup_day(inputs: PlanInputs, t: dict, d: date) -> list[Block]:
                                 t["PHRASES.title"], t["PHRASES.do"], t["PHRASES.reason"],
                                 {"kind": "cards", "deck": "phrase"}))
     genre = WRITE_GENRES[idx % len(WRITE_GENRES)]
-    words = _by_level(LANG_WORDS, level)
+    stage = lang_stage(inputs, d)
+    words = LANG_WORDS[min(stage, len(LANG_WORDS) - 1)]
     if m["writing"] >= MIN_BLOCK:
         blocks.append(Block("output", "writing", "W-LANG", m["writing"], None,
                             t["W-LANG.title"].format(genre=t["genre"][genre]),
-                            t["W-LANG.do"].format(a=words[0], b=words[1]), t["LANG.reason"],
+                            t["W-LANG.do"].format(a=words[0], b=words[1],
+                                                  n=min(stage, len(LANG_WORDS) - 1) + 1,
+                                                  m=len(LANG_WORDS)),
+                            t["LANG.reason"],
                             {"kind": "writing", "phase": "levelup", "genre": genre,
                              "words": list(words)}))
     topic = SPEAK_TOPICS[idx % len(SPEAK_TOPICS)]
-    seconds = _by_level(LANG_SECONDS, level)
+    seconds = LANG_SECONDS[min(stage, len(LANG_SECONDS) - 1)]
     if m["speaking"] >= MIN_BLOCK:
         blocks.append(Block("output", "speaking", "S-LANG", m["speaking"], SPEAK_IELTS,
                             t["S-LANG.title"].format(topic=t["topic"][topic]),
-                            t["S-LANG.do"].format(topic=t["topic"][topic], s=seconds),
+                            t["S-LANG.do"].format(topic=t["topic"][topic], s=seconds,
+                                                  n=min(stage, len(LANG_SECONDS) - 1) + 1,
+                                                  m=len(LANG_SECONDS)),
                             t["LANG.reason"],
                             {"kind": "speaking", "phase": "levelup", "topic": topic,
                              "seconds": seconds}))

@@ -148,6 +148,9 @@ def _stats(session: Session, kinds: tuple[str, ...], today: date) -> dict:
         "due": session.scalar(base.where(Card.due.is_not(None), Card.due <= today)) or 0,
         "mastered": session.scalar(base.where(Card.interval_days >= MASTERED_DAYS)) or 0,
         "new_today": session.scalar(base.where(Card.learned_on == today)) or 0,
+        # v0.0.21: met at least once (the "done so far" counter: x of 348)
+        "started": session.scalar(base.where(Card.due.is_not(None))) or 0,
+        "new_per_day": NEW_PER_DAY,
     }
 
 

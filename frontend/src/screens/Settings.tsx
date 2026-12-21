@@ -146,7 +146,7 @@ function ProfileTab(props: {
   const [examFormat, setExamFormat] = useState<ExamFormat | null>(
     props.settings.exam_format ?? null,
   );
-  const [tutor, setTutor] = useState<TutorSite>(props.settings.tutor ?? "chatgpt");
+  const [tutor, setTutor] = useState<TutorSite>(props.settings.tutor ?? "gemini");
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
   const goalErrors = validateGoals(goals, t);

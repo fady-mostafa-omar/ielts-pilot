@@ -129,6 +129,9 @@ export interface AppSettings {
   phase: PlanPhase | null;
   phase_start: string | null;
   know_exam_seen: boolean | null;
+  // v0.0.21: Dalilk's words page studied on the page itself (cards could not be read)
+  words_page_next?: number | null;
+  words_page_day?: string | null;
 }
 
 /** v0.0.20 (owner, 2026-12-21, D-051): two phases, never mixed. */
@@ -568,6 +571,8 @@ export interface CardCounts {
   due: number;
   mastered: number;
   new_today: number;
+  started: number; // v0.0.21: met at least once
+  new_per_day: number;
 }
 export interface CardStats {
   word: CardCounts;

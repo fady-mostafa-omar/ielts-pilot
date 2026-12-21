@@ -23,7 +23,6 @@ import { LINUX } from "../platform";
 import { Icon } from "../icons";
 import { formatClock, todayIso } from "../plan";
 import {
-  copyAndOpen,
   copyOnly,
   ERROR_CODES,
   languageSpeakingPrompt,
@@ -65,7 +64,7 @@ export function countWords(text: string): number {
 /** What the tutor needs to know: level, the skill's target, language of the explanations. */
 export function useLearner(skill: "writing" | "speaking") {
   const [learner, setLearner] = useState<Learner | null>(null);
-  const [site, setSite] = useState<TutorSite>("chatgpt");
+  const [site, setSite] = useState<TutorSite>("gemini");
   useEffect(() => {
     let alive = true;
     void Promise.all([
@@ -76,7 +75,7 @@ export function useLearner(skill: "writing" | "speaking") {
       api.tutorContext(skill).catch(() => null),
     ]).then(([profile, levels, settings, words, ctx]) => {
       if (!alive) return;
-      setSite(settings.tutor ?? "chatgpt");
+      setSite(settings.tutor ?? "gemini");
       setLearner({
         band: levels.current[skill]?.band ?? null,
         // v0.0.17: the model answer aims at the target set for this skill in the setup
@@ -179,10 +178,12 @@ function SessionCard(props: {
         className="btn primary self-start"
         onClick={async () => {
           const text = props.prompt();
-          if (text) setCopied(await copyAndOpen(text, props.site));
+          // v0.0.21 (owner, 2026-12-21): copy only — no browser opens from the app; the
+          // learner pastes it in the tutor's chat in his own Chrome
+          if (text) setCopied(await copyOnly(text));
         }}
       >
-        <Icon name="external" size={14} /> {t("lab_copy_starter", { site: name })}
+        <Icon name="cards" size={14} /> {t("lab_copy_starter", { site: name })}
       </button>
       {copied === true && <p className="ok small">✓ {t("lab_starter_copied", { site: name })}</p>}
       <p className="small ready-line">
@@ -375,10 +376,12 @@ function MistakesStep(props: {
       ) : (
         <>
           <p className="muted small">{t("lab_mistakes_pick")}</p>
-          <ul className="mistake-list">
+          {/* v0.0.21 (owner, 2026-12-21): each mistake is one clear block — wrong, right,
+              why and its type — instead of one line that runs together */}
+          <ol className="mistake-cards">
             {all.map((m, i) => (
-              <li key={i}>
-                <label dir="ltr">
+              <li key={i} className={i >= props.mistakes.length || picked.has(i) ? "on" : ""}>
+                <label className="mc-head">
                   <input
                     type="checkbox"
                     checked={i >= props.mistakes.length || picked.has(i)}
@@ -390,23 +393,35 @@ function MistakesStep(props: {
                       setPicked(next);
                     }}
                   />
-                  <span dir="ltr" className="m-wrong">
+                  <span className="mc-no">{i + 1}</span>
+                  <span className="muted small grow">{t("lab_mistake_n")}</span>
+                  {m.code && (
+                    <span className="pill" dir="ltr" title={t("lab_mistake_type")}>
+                      {m.code}
+                    </span>
+                  )}
+                </label>
+                <div className="mc-row mc-wrong">
+                  <span className="mc-tag">{t("mc_wrong")}</span>
+                  <span dir="ltr" lang="en">
                     {m.wrong}
                   </span>
-                  <span aria-hidden="true">→</span>
-                  <span dir="ltr" className="m-right">
+                </div>
+                <div className="mc-row mc-right">
+                  <span className="mc-tag">{t("mc_right")}</span>
+                  <span dir="ltr" lang="en">
                     {m.right}
                   </span>
-                  {m.code && <span className="pill">{m.code}</span>}
-                </label>
+                </div>
                 {m.why && (
-                  <p className="muted small" dir={textDir(m.why)}>
-                    {m.why}
-                  </p>
+                  <div className="mc-row mc-why">
+                    <span className="mc-tag">{t("mc_why")}</span>
+                    <span dir={textDir(m.why)}>{m.why}</span>
+                  </div>
                 )}
               </li>
             ))}
-          </ul>
+          </ol>
           <button className="btn primary self-start" disabled={busy || added > 0} onClick={save}>
             <Icon name="cards" size={14} /> {t("tutor_save_mistakes")}
           </button>
@@ -453,6 +468,14 @@ function ModelStep(props: {
       </p>
       {tidy && !editing ? (
         <div className="model-view">
+          {model.band !== null && (
+            // v0.0.21 (owner): the model answer is at the learner's own target band
+            <p className={model.band === props.target ? "ok small" : "note small"}>
+              {model.band === props.target
+                ? t("lab_model_band_ok", { b: model.band.toFixed(1) })
+                : t("lab_model_band_off", { b: model.band.toFixed(1), tg: props.target.toFixed(1) })}
+            </p>
+          )}
           <ModelParts parts={model.parts} />
           {model.full && (
             <>

@@ -532,14 +532,23 @@ def test_level_up_writing_and_speaking_at_your_level() -> None:
     assert genres == ["opinion", "describe", "compare", "story"]
     first = day_blocks(i, week(0))[1]
     assert block(first, "W-LANG").content == {"kind": "writing", "phase": "levelup",
-                                              "genre": "opinion", "words": [80, 100]}
+                                              "genre": "opinion", "words": [20, 30]}
     assert block(first, "S-LANG").content == {"kind": "speaking", "phase": "levelup",
-                                              "topic": "you", "seconds": 45}
-    low, high = p4(gate_level=4.5), p4(gate_level=6.5)
-    assert block(day_blocks(low, week(0))[1], "W-LANG").content["words"] == [25, 50]
-    assert block(day_blocks(low, week(0))[1], "S-LANG").content["seconds"] == 15
-    assert block(day_blocks(high, week(0))[1], "W-LANG").content["words"] == [120, 150]
-    assert block(day_blocks(high, week(0))[1], "S-LANG").content["seconds"] == 60
+                                              "topic": "you", "seconds": 15}
+    # v0.0.21 (owner): 30 words at most at the start, a step up every two weeks of level-up
+    open_ = p4(gate_level=5.5, exam_date=None)  # no exam date: level-up all along
+    ladder = [block(day_blocks(open_, week(w, 1))[1], "W-LANG").content["words"]
+              for w in range(0, 12, 2)]
+    assert ladder == [[20, 30], [40, 50], [60, 80], [80, 100], [120, 150], [120, 150]]
+    talk = [block(day_blocks(open_, week(w, 1))[1], "S-LANG").content["seconds"]
+            for w in range(0, 10, 2)]
+    assert talk == [15, 30, 45, 60, 60]
+    assert block(day_blocks(i, week(1, 3))[1], "W-LANG").content["words"] == [20, 30]
+    # the ladder counts from the start of level-up, whatever the level
+    high = p4(gate_level=6.5)
+    assert block(day_blocks(high, week(0))[1], "W-LANG").content["words"] == [20, 30]
+    later = p4(gate_level=5.5, phase="levelup", phase_start=SAT + timedelta(weeks=4))
+    assert block(day_blocks(later, week(4))[1], "W-LANG").content["words"] == [20, 30]
     # never a paragraph "about the chapter you read" (owner, 2026-12-21)
     assert all("فصل" not in t for t in planner.TEXT["ar"]["W-LANG.do"].split("."))
 

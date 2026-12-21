@@ -275,13 +275,17 @@ export function CardsSession(props: {
   if (cards.state === "error" && props.pageFallback) {
     return (
       <div className="cards-fallback">
-        <div className="row wrap cards-fallback-bar">
-          <span className="note small">{t("cards_fallback_note")}</span>
-          <span className="spacer" />
-          <button className="btn small" onClick={() => void cards.load(true)}>
-            {t("retry")}
-          </button>
-        </div>
+        {props.deck === "word" ? (
+          <WordsPageRange onRetry={() => void cards.load(true)} />
+        ) : (
+          <div className="row wrap cards-fallback-bar">
+            <span className="note small">{t("cards_fallback_note")}</span>
+            <span className="spacer" />
+            <button className="btn small" onClick={() => void cards.load(true)}>
+              {t("retry")}
+            </button>
+          </div>
+        )}
         <div className="fill">{props.pageFallback(DALILK_PAGE_URL[props.deck])}</div>
       </div>
     );
@@ -341,12 +345,113 @@ export function CardsSession(props: {
   );
 }
 
+/** v0.0.21 (owner, 2026-12-21; image fix-e): when Dalilk's words page cannot be turned into
+ * cards, today's 15 words on the page itself — "from 46 to 60 only, tomorrow from 61". */
+function WordsPageRange(props: { onRetry: () => void }) {
+  const { t } = useI18n();
+  const [from, setFrom] = useState<number | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+  const today = todayIso();
+  useEffect(() => {
+    void api
+      .settings()
+      .then((s) => {
+        setFrom(s.words_page_next ?? 1);
+        setDay(s.words_page_day ?? null);
+      })
+      .catch(() => setFrom(1));
+  }, []);
+  if (from === null) return null;
+  const doneToday = day === today; // the range already moved on today: show today's range
+  const start = doneToday ? Math.max(1, from - WORDS_PER_DAY) : from;
+  const end = Math.min(WORDS_TOTAL, start + WORDS_PER_DAY - 1);
+  const finish = async () => {
+    const next = Math.min(WORDS_TOTAL, end + 1);
+    await api.saveSettings({ words_page_next: next, words_page_day: today }).catch(() => undefined);
+    setFrom(next);
+    setDay(today);
+  };
+  return (
+    <div className="words-range stack-xs">
+      <span className="small">
+        <b>{t("cards_page_title")}</b>
+      </span>
+      <h3>{t("cards_page_range", { a: start, b: end })}</h3>
+      <p className="small">
+        {t("cards_page_how", { a: start, b: end, c: end + 1, d: Math.min(WORDS_TOTAL, end + WORDS_PER_DAY) })}
+      </p>
+      <div className="row wrap">
+        <button className="btn small primary" disabled={doneToday} onClick={() => void finish()}>
+          {doneToday ? t("cards_page_done") : t("cards_page_finish")}
+        </button>
+        <button className="btn small" onClick={props.onRetry}>
+          {t("retry")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const WORDS_PER_DAY = 15;
+const WORDS_TOTAL = 350;
+
 /** Sidebar: how many are left today and how far the deck is. */
 export function CardsSide(props: { deck: CardDeck; cards: ReturnType<typeof useCardDeck> }) {
   const { t } = useI18n();
   const { stats, queue, done } = props.cards;
   const left = queue?.length ?? 0;
   const s = stats ? (props.deck === "word" ? stats.word : stats.phrase) : null;
+  if (props.deck === "word" && s && s.total > 0) {
+    // v0.0.21 (owner, 2026-12-21; image fix-e): not all of them at once — reviews first,
+    // then 15 new words a day; the counters say where the learner stands
+    const per = s.new_per_day || 15;
+    const days = Math.ceil(s.total / per);
+    const day = Math.min(days, Math.floor(Math.max(0, s.started - s.new_today) / per) + 1);
+    const reviews = (queue ?? []).filter((c) => c.due !== null).length;
+    return (
+      <div className="queue-now stack">
+        <p className="cards-plan">
+          <b>{t("cards_plan_lead", { total: s.total })}</b> {t("cards_plan_words", { per, days })}
+        </p>
+        <div className="cards-counts">
+          <div>
+            <span className="muted small">{t("cards_new_today")}</span>
+            <b dir="ltr">
+              {s.new_today} / {per}
+            </b>
+          </div>
+          <div>
+            <span className="muted small">{t("cards_reviews_left")}</span>
+            <b>{reviews}</b>
+          </div>
+          <div>
+            <span className="muted small">{t("cards_done_so_far")}</span>
+            <b dir="ltr">
+              {s.started} / {s.total}
+            </b>
+          </div>
+          <div>
+            <span className="muted small">{t("cards_day")}</span>
+            <b>{t("cards_day_of", { n: day, m: days })}</b>
+          </div>
+        </div>
+        {stats && stats.mine.total > 0 && (
+          <span className="muted small">{t("cards_mine_count", { n: stats.mine.total })}</span>
+        )}
+        {stats && stats.mistake.total > 0 && (
+          <span className="muted small">{t("cards_mistakes_count", { n: stats.mistake.total })}</span>
+        )}
+        <span className="queue-counter">
+          <Icon name="cards" size={14} />
+          {t("cards_left_today", { n: left, done })}
+        </span>
+        <p className="muted small">{t("cards_keys")}</p>
+        <button className="btn subtle small self-start" onClick={() => void props.cards.load(true)}>
+          <Icon name="reload" size={12} /> {t("cards_refresh")}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="queue-now stack">
       <span className="queue-counter">

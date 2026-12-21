@@ -137,26 +137,54 @@ function scoreLines(all: string[], step: { marks: string[] } | null, task1: bool
   ];
 }
 
-/** v0.0.19: the writing model answer follows the book's paragraph plans, sentence by sentence. */
-function writingModelRules(l: Learner): string[] {
+/** v0.0.21 (owner, 2026-12-21): the model answer is written at the learner's target band —
+ *  no higher, no lower — and says so in one line just before FULL ANSWER. */
+function bandRule(l: Learner): string {
+  const b = l.target.toFixed(1);
+  return `Write the model answer at band ${b} exactly — not higher and not lower. Use the vocabulary, grammar and ideas a real band-${b} candidate uses; band ${b} is my target.`;
+}
+
+/** v0.0.21 (owner, 2026-12-21): the model answer is always complete and of the asked length,
+ *  even when the learner sent one word, an unfinished or an off-topic answer. */
+const SHORT_ANSWER_RULE =
+  "Even if my answer is only one word, unfinished or off-topic, still mark it as it is, then write a complete model answer to the question at the length below: keep my ideas and examples where I had any, and add what is missing.";
+
+/** Words in a spoken answer of about this many seconds (about 2.5 words a second). */
+export function spokenWords(seconds: number): [number, number] {
+  return [Math.round((seconds * 2.2) / 5) * 5, Math.round((seconds * 2.8) / 5) * 5];
+}
+
+/** v0.0.19: the writing model answer follows the book's paragraph plans, sentence by sentence.
+ *  v0.0.21: `length` is the exact length asked (the level-up stage, the warm-up piece or the
+ *  exam's minimum). */
+function writingModelRules(l: Learner, length: string): string[] {
+  const b = l.target.toFixed(1);
   return [
     "## MODEL ANSWER",
-    `Rewrite MY answer at about band ${l.target.toFixed(1)}. Keep my own ideas, examples, opinion and order; do not add new ideas. Go part by part (one or two of my sentences at a time), in this format:`,
+    bandRule(l),
+    SHORT_ANSWER_RULE,
+    `Length: ${length}. Count the words before you send it.`,
+    `Rewrite MY answer at band ${b}. Keep my own ideas, examples, opinion and order; add new ideas only to complete a short answer. Go part by part (one or two of my sentences at a time), in this format:`,
     "[1]",
     "ROLE: <the job of this part in the paragraph plan: Background, Question, Opinion, Plan, Idea, Reason, Example, Result, Conclusion — or for Task 1: Paraphrase, Overview, Details, Comparison>",
     "MINE: <my exact words>",
-    `BETTER: <the same idea at about band ${l.target.toFixed(1)}>`,
+    `BETTER: <the same idea at band ${b}>`,
     `WHY: <what changed and why, in one line ${whyLanguage(l.explain)}>`,
     "(then [2], [3]… until the whole answer is covered)",
+    `Then one line exactly like this: TARGET BAND: ${b}`,
     "Then a line that says only FULL ANSWER, followed by the whole better answer, in paragraphs as in the exam.",
   ];
 }
 
 /** v0.0.19 (owner, 2026-11-28): the speaking model answer in ROM — Response, Opinion, More. */
 function speakingModelRules(l: Learner, tenses: boolean, length: string): string[] {
+  const b = l.target.toFixed(1);
   return [
     "## MODEL ANSWER",
-    `Rewrite MY answer at about band ${l.target.toFixed(1)} using ROM, keeping my own ideas and examples. For each question:`,
+    bandRule(l),
+    SHORT_ANSWER_RULE,
+    `Length: the full answer must take ${length} when spoken — not shorter, not longer.`,
+    `Rewrite MY answer at band ${b} using ROM, keeping my own ideas and examples. For each question:`,
     "Q: <the question>",
     "MINE: <what I said>",
     "R: <Response: a direct answer in a full sentence that reframes the question, not just yes or no>",
@@ -166,8 +194,8 @@ function speakingModelRules(l: Learner, tenses: boolean, length: string): string
     tenses
       ? "In this long answer use the three tenses — the past, the present and the future — and say in WHY where each one is."
       : "",
-    `Make the whole answer ${length} when spoken.`,
     "Just before FULL ANSWER, one line telling me to press Read aloud, listen to the full answer, then say it myself.",
+    `Then one line exactly like this: TARGET BAND: ${b}`,
     "Then a line that says only FULL ANSWER, followed by the whole better answer as natural spoken English that I can read aloud.",
   ].filter(Boolean);
 }
@@ -222,7 +250,14 @@ export function writingSessionPrompt(
     "### MISTAKES",
     `One line per mistake, the most important first, at most 12, exactly like this: ${MISTAKE_LINE}`,
     "If I copied words from the question instead of putting them in my own words, add it as a mistake with the code WR-COPY.",
-    ...writingModelRules(l),
+    ...writingModelRules(
+      l,
+      step
+        ? `${step.words[0]}–${step.words[1]} words, the same piece I was asked to write — not the whole essay`
+        : task === 1
+          ? "between 150 and 190 words (the exam asks for at least 150)"
+          : "between 250 and 290 words (the exam asks for at least 250)",
+    ),
     `End the message with: "${REPLY_NEXT}"`,
     "",
     "Step 4 — then wait. When I write Next, start again from Step 1, with the same headings every time.",
@@ -244,14 +279,14 @@ export function speakingSessionPrompt(
   const length = step
     ? step.parts.includes(2)
       ? step.stage === "B"
-        ? "about one minute"
-        : "about two minutes for Part 2 and 40–60 seconds for a Part 3 question"
-      : "about 30 seconds"
+        ? "about one minute (about 130–170 words)"
+        : "about two minutes for Part 2 (about 260–330 words) and 40–60 seconds for a Part 3 question (about 90–160 words)"
+      : "about 30 seconds (about 65–85 words)"
     : part === 1
-      ? "about 20–30 seconds"
+      ? "about 20–30 seconds (about 45–85 words)"
       : part === 2
-        ? "about 2 minutes"
-        : "about 40–60 seconds";
+        ? "about 2 minutes (about 260–330 words)"
+        : "about 40–60 seconds (about 90–160 words)";
   const tenses = step ? step.tenses : part === 2;
   return tidy([
     "You are my IELTS Speaking examiner and coach for this whole chat. Work step by step and wait for me after each step.",
@@ -341,8 +376,7 @@ export function languageWritingPrompt(genre: WriteGenre, words: [number, number]
     "(practice only: approximate half bands for my vocabulary and grammar, not an IELTS score)",
     "### MISTAKES",
     `One line per mistake, the most important first, at most 10, exactly like this: ${MISTAKE_LINE}`,
-    ...writingModelRules(l),
-    `Keep the model answer one paragraph of about ${b} words.`,
+    ...writingModelRules(l, `one paragraph of ${a}–${b} words — not fewer than ${a}, not more than ${b}`),
     `End the message with: "${REPLY_NEXT}"`,
     "",
     "Step 4 — then wait. When I write Next, send another question of the same kind (one only), with the same headings every time.",
@@ -381,7 +415,11 @@ export function languageSpeakingPrompt(topic: SpeakTopic, seconds: number, l: Le
     "(practice only: approximate half bands, not an IELTS score)",
     "### MISTAKES",
     `One line per mistake, the most important first, at most 10, exactly like this: ${MISTAKE_LINE}`,
-    ...speakingModelRules(l, false, `about ${seconds} seconds`),
+    ...speakingModelRules(
+      l,
+      false,
+      `about ${seconds} seconds (about ${spokenWords(seconds)[0]}–${spokenWords(seconds)[1]} words)`,
+    ),
     `End the message with: "${REPLY_NEXT}"`,
     "",
     "Step 4 — then wait. When I write Next, ask another question about the same topic (one only), with the same headings every time.",
@@ -497,9 +535,10 @@ export interface ModelPart {
 
 /** The model answer part by part (ROLE / MINE / BETTER / WHY, or Q / MINE / R / O / M / WHY in
  *  speaking) and the full answer after it. */
-export function readModelAnswer(text: string): { parts: ModelPart[]; full: string } {
+export function readModelAnswer(text: string): { parts: ModelPart[]; full: string; band: number | null } {
   const parts: ModelPart[] = [];
   const fullLines: string[] = [];
+  let band: number | null = null;
   type Field = "mine" | "better" | "why" | "role" | "q" | "r" | "o" | "m";
   let field: Field | "full" | null = null;
   let fresh = true; // the next labelled line starts a new part
@@ -514,6 +553,13 @@ export function readModelAnswer(text: string): { parts: ModelPart[]; full: strin
     const line = raw.replace(/\*\*|__|`/g, "").trim();
     if (field === "full") {
       fullLines.push(raw.replace(/\*\*|__/g, "").trimEnd());
+      continue;
+    }
+    // v0.0.21: "TARGET BAND: 7.0" — the band the model answer is written at
+    const bandLine = /^(?:[-*•]\s*)?(?:TARGET\s+)?BAND\s*:\s*(\d(?:\.\d)?)\b/i.exec(line);
+    if (bandLine) {
+      const v = Number(bandLine[1]);
+      if (v >= 0 && v <= 9) band = v;
       continue;
     }
     const full = /^#*\s*FULL ANSWER\s*:?\s*(.*)$/i.exec(line);
@@ -551,6 +597,7 @@ export function readModelAnswer(text: string): { parts: ModelPart[]; full: strin
   return {
     parts: parts.filter((p) => p.mine || p.better),
     full: fullLines.join("\n").trim(),
+    band,
   };
 }
 
@@ -635,21 +682,4 @@ export function readTutorScores(reply: string): Record<string, number> {
     }
   }
   return out;
-}
-
-/** Copies the prompt and opens the tutor's site in the owner's browser. */
-export async function copyAndOpen(text: string, site: TutorSite): Promise<boolean> {
-  const bridge = window.ipBridge;
-  let copied = false;
-  try {
-    copied = bridge?.copyText ? await bridge.copyText(text) : false;
-    if (!copied) {
-      await navigator.clipboard.writeText(text);
-      copied = true;
-    }
-  } catch {
-    copied = false;
-  }
-  await bridge?.openExternal(TUTOR_SITES[site].url);
-  return copied;
 }

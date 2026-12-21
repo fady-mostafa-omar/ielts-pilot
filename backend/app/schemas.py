@@ -208,6 +208,10 @@ class SettingsIO(BaseModel):
     phase: Literal["levelup", "examprep"] | None = None
     phase_start: date | None = None
     know_exam_seen: bool | None = None
+    # v0.0.21: when Dalilk's words page cannot be read into cards, the next word number to
+    # study on the page itself, and the day that range was given
+    words_page_next: int | None = Field(default=None, ge=1, le=400)
+    words_page_day: date | None = None
 
     @field_validator("study_weekdays")
     @classmethod

@@ -511,13 +511,13 @@ export function StudyScreen(props: {
   // v0.0.10: every speaking task starts with a one-minute recording (owner, 2026-11-03)
   // (v0.0.13: the short Part 1 / Part 2 lab tasks record in the lab itself;
   //  v0.0.19: so does the daily warm-up, S-STEP — no second recording before it;
-  //  v0.0.20: and level-up's speaking task, S-LANG)
+  //  v0.0.20: and level-up's speaking task, S-LANG;
+  //  v0.0.21 (owner, 2026-12-21): a task with its own screen — a lab, videos such as the
+  //  daily phrases (S-PHRASE), a podcast, cards — opens at once: one task on screen, never
+  //  a recording on one side and something else on the other)
+  const ownScreen = !!queueContent || !!study.lab || !!study.podcast || !!study.cards;
   const [recorded, setRecorded] = useState(
-    !(focus && (study.activityCode ?? "").startsWith("S-")) ||
-      study.activityCode === "S-P1" ||
-      study.activityCode === "S-P2" ||
-      study.activityCode === "S-STEP" ||
-      study.activityCode === "S-LANG",
+    !(focus && (study.activityCode ?? "").startsWith("S-")) || ownScreen,
   );
   const videoPosition = useVideoEnded(currentItem, onVideoEnded);
   // v0.0.16 (owner, 2026-11-04): a video once seen never comes back, so every day brings

@@ -129,7 +129,7 @@ def test_labs_take_named_questions_in_order(client: TestClient) -> None:
     client.patch(f"/api/v1/writing/{a['id']}", json={"text": "a b c", "submit": True})
     client.patch(f"/api/v1/writing/{a['id']}", json={"tutor_overall": 6.0})
     note = client.get("/api/v1/skill-levels").json()["current"]["writing"]["source_note"]
-    assert note == "ChatGPT · Official sample — Academic Writing Task 1 (paper) · Writing Task 1"
+    assert note == "Gemini · Official sample — Academic Writing Task 1 (paper) · Writing Task 1"
     # speaking: the official questions, then Cambridge; a plan task keeps its test
     s = client.get("/api/v1/lab-test", params={"skill": "speaking"}).json()
     assert s["key"] == "off:speaking-sample-tasks"
