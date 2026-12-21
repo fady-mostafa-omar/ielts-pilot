@@ -7,8 +7,8 @@ import { Confetti } from "../charts";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { formatHM, todayIso } from "../plan";
-import type { AppSettings, DayKind, PlanTask, Profile, Resource } from "../types";
-import { CheckpointView } from "./Phase";
+import type { AppSettings, DayKind, Placement, PlacementTest, PlanTask, Profile, Resource } from "../types";
+import { CheckpointView, TestRunner } from "./Phase";
 import { isQueueContent, NOVEL_MINUTES } from "./ContentQueue";
 import { Interlude, interludeSeconds } from "./Interlude";
 import { podcastFeedOf } from "./Library";
@@ -409,6 +409,8 @@ function CheckpointTask(props: {
   const { t } = useI18n();
   const [started] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  // v0.0.21 (owner, 2026-12-21): the test takes the whole window, not a corner of this page
+  const [test, setTest] = useState<{ test: PlacementTest; existing: Placement[] } | null>(null);
   const finish = async () => {
     setBusy(true);
     try {
@@ -424,6 +426,18 @@ function CheckpointTask(props: {
       setBusy(false);
     }
   };
+  if (test) {
+    return (
+      <TestRunner
+        test={test.test}
+        chain={false}
+        keepSignIn={props.keepSignIn}
+        existing={test.existing}
+        onSaved={() => undefined}
+        onDone={() => setTest(null)}
+      />
+    );
+  }
   return (
     <div className="main-scroll ph-focus">
       <div className="row wrap ph-focus-head">
@@ -435,7 +449,7 @@ function CheckpointTask(props: {
       </div>
       <CheckpointView
         profile={props.profile}
-        keepSignIn={props.keepSignIn}
+        onOpenTest={(t) => void api.placements().catch(() => []).then((existing) => setTest({ test: t, existing }))}
         onDetailed={props.onDetailed}
         onOpenPlan={props.onOpenPlan}
         onOpenProfile={props.onOpenProfile}

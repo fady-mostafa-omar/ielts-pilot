@@ -39,6 +39,7 @@ import type {
   PracticeResult,
   PracticeResultInput,
   ProgressData,
+  Feasibility,
 } from "./types";
 
 export class ApiError extends Error {
@@ -178,6 +179,15 @@ export const api = {
     ),
   // v0.0.20 (D-051): the phase, the gate and the checkpoints
   phase: (today: string) => request<PhaseStatus>(`phase?today=${today}`),
+  // v0.0.21: does the plan fit (setup, nothing saved)
+  feasibility: (input: {
+    today: string;
+    level: number | null;
+    target: number;
+    exam_date: string | null;
+    study_weekdays: number[];
+    daily_minutes: number;
+  }) => request<Feasibility>("plan/feasibility", json("POST", input)),
   setPhase: (phase: PlanPhase, today: string) =>
     request<PhaseStatus>("phase", json("POST", { phase, today })),
   planDay: (date: string, today: string) =>

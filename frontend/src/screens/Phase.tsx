@@ -22,8 +22,8 @@ import {
   type Profile,
   type Skill,
 } from "../types";
-import { PlacementTestView, TESTS } from "./Placement";
-import type { StudyTarget } from "./Study";
+import { TESTS, placementStudyTarget } from "./Placement";
+import { StudyScreen, type StudyTarget } from "./Study";
 
 /* ---------- data ---------- */
 
@@ -445,6 +445,21 @@ export function KnowExamScreen(props: { onNext: () => void }) {
         <h1>{t("ke_title")}</h1>
         <p className="muted">{t("ke_sub")}</p>
       </header>
+      <KnowExamBody />
+      <div>
+        <button className="btn primary big-btn" onClick={props.onNext}>
+          {t("ke_next")} <Icon name="arrowLeft" size={16} className="flip-ltr" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The exam in brief: the four skills, the scores, and how the app will take the learner. */
+export function KnowExamBody() {
+  const { t } = useI18n();
+  return (
+    <>
       <section className="ph-skills">
         {EXAM_SKILLS.map((x) => (
           <article key={x.skill} className="card stack-xs">
@@ -477,12 +492,7 @@ export function KnowExamScreen(props: { onNext: () => void }) {
         </article>
       </section>
       <PhaseJourney status={null} variant="intro" title={t("ph_your_journey")} />
-      <div>
-        <button className="btn primary big-btn" onClick={props.onNext}>
-          {t("ke_next")} <Icon name="arrowLeft" size={16} className="flip-ltr" />
-        </button>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -515,7 +525,13 @@ function latestSince(list: Placement[], test: PlacementTest, since: string): Pla
 }
 
 /** The result as the site showed it, typed by the learner (no conversion by the app). */
-function QuickResult(props: { test: PlacementTest; existing: Placement[]; onSaved: (p: Placement) => void }) {
+function QuickResult(props: {
+  test: PlacementTest;
+  existing: Placement[];
+  onSaved: (p: Placement) => void;
+  stacked?: boolean;
+  saveLabel?: string;
+}) {
   const { t } = useI18n();
   const [label, setLabel] = useState("");
   const [band, setBand] = useState<number | null>(null);
@@ -549,9 +565,9 @@ function QuickResult(props: { test: PlacementTest; existing: Placement[]; onSave
   };
   const listId = `ph-levels-${props.test}`;
   return (
-    <div className="ph-typed stack-xs">
+    <div className={`ph-typed stack-xs${props.stacked ? " stacked" : ""}`}>
       <h3>{t("ph_type_result")}</h3>
-      <div className="row wrap">
+      <div className={props.stacked ? "stack" : "row wrap"}>
         <label className="field ph-field">
           <span className="field-label">{t(quick ? "ph_level_13" : "ph_level_speaking")}</span>
           <input dir="ltr" list={listId} value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
@@ -582,7 +598,7 @@ function QuickResult(props: { test: PlacementTest; existing: Placement[]; onSave
           disabled={busy || !label.trim() || (quick && band === null)}
           onClick={() => void save()}
         >
-          {t("ph_save_result")}
+          {props.saveLabel ?? t("ph_save_result")}
         </button>
       </div>
       {quick && <p className="muted small">{t("ph_band_from_site")}</p>}
@@ -591,29 +607,18 @@ function QuickResult(props: { test: PlacementTest; existing: Placement[]; onSave
   );
 }
 
-/** Dalilk's two tests in order, each opened inside the app; the result typed beside it. */
+/** Dalilk's two tests in order; the result typed beside them. v0.0.21 (owner, 2026-12-21):
+ * a test opens on its own full-window screen (TestRunner), never inside this card. */
 export function QuickTests(props: {
   since: string;
-  keepSignIn: boolean;
   placements: Placement[];
   onSaved: (p: Placement) => void;
+  onOpen: (test: PlacementTest) => void;
   footer?: (done: boolean) => ReactNode;
 }) {
   const { t, formatBand } = useI18n();
-  const [open, setOpen] = useState<PlacementTest | null>(null);
   const done = ORDER.map((test) => latestSince(props.placements, test, props.since));
   const current = ORDER.findIndex((_, i) => !done[i]);
-  if (open) {
-    return (
-      <PlacementTestView
-        test={open}
-        keepSignIn={props.keepSignIn}
-        existing={props.placements}
-        onSaved={props.onSaved}
-        onBack={() => setOpen(null)}
-      />
-    );
-  }
   return (
     <div className="stack">
       {ORDER.map((test, i) => {
@@ -632,7 +637,7 @@ export function QuickTests(props: {
                 {result.approx_band !== null && <> · {t("ph_approx", { b: formatBand(result.approx_band) })}</>}
               </span>
             ) : (
-              <button className={`btn${now ? " primary" : ""}`} onClick={() => setOpen(test)}>
+              <button className={`btn${now ? " primary" : ""}`} onClick={() => props.onOpen(test)}>
                 <Icon name="play" size={12} /> {t("ph_open_test")}
               </button>
             )}
@@ -664,11 +669,62 @@ export function usePlacements() {
   return { list, reload, add: (p: Placement) => setList((l) => [p, ...(l ?? [])]) };
 }
 
+/** v0.0.21 (owner, 2026-12-21; image fix-d): a Dalilk test on the whole window, with only a
+ * narrow column on the right for the result. After the first test it goes on to the second
+ * when `chain` is set (setup, the placement page); the checkpoint needs only 13English. */
+export function TestRunner(props: {
+  test: PlacementTest;
+  keepSignIn: boolean;
+  existing: Placement[];
+  chain: boolean;
+  onSaved: (p: Placement) => void;
+  onDone: () => void;
+}) {
+  const { t } = useI18n();
+  const [test, setTest] = useState<PlacementTest>(props.test);
+  const [saved, setSaved] = useState<Placement[]>([]);
+  const all = [...saved, ...props.existing];
+  const index = ORDER.indexOf(test);
+  const next = props.chain ? ORDER[index + 1] : undefined;
+  return (
+    <StudyScreen
+      key={test}
+      study={placementStudyTarget(test, t(`pl_${test}_name`))}
+      keepSignIn={props.keepSignIn}
+      onBack={props.onDone}
+      sidebar={
+        <div className="stack ph-runner">
+          <span className="pill">{t("ph_test_n_of", { n: index + 1, total: ORDER.length })}</span>
+          <p className="muted small">{t(`pl_${test}_steps`)}</p>
+          <QuickResult
+            key={test}
+            test={test}
+            existing={all}
+            stacked
+            saveLabel={next ? t("ph_save_next", { name: t(`pl_${next}_name`) }) : t("ph_save_back")}
+            onSaved={(p) => {
+              setSaved((l) => [p, ...l]);
+              props.onSaved(p);
+              if (next) setTest(next);
+              else props.onDone();
+            }}
+          />
+          {props.chain && index > 0 && (
+            <button className="btn subtle small self-start" onClick={props.onDone}>
+              {t("ph_runner_later")}
+            </button>
+          )}
+        </div>
+      }
+    />
+  );
+}
+
 /** «تحديد المستوى»: the two quick tests, then «التالي: نتيجتك». */
 export function PlacementScreen(props: {
-  keepSignIn: boolean;
   onNext: () => void;
   onDetailed: () => void;
+  onOpenTest: (test: PlacementTest) => void;
 }) {
   const { t } = useI18n();
   const { list, add } = usePlacements();
@@ -685,9 +741,9 @@ export function PlacementScreen(props: {
         <section className="card">
           <QuickTests
             since={since}
-            keepSignIn={props.keepSignIn}
             placements={list}
             onSaved={add}
+            onOpen={props.onOpenTest}
             footer={(both) => (
               <div className="row wrap">
                 <span className="muted small grow">
@@ -968,7 +1024,7 @@ export function DetailedScreen(props: {
 
 export function CheckpointView(props: {
   profile: Profile;
-  keepSignIn: boolean;
+  onOpenTest: (test: PlacementTest) => void;
   onDetailed?: () => void;
   onOpenPlan?: (restart?: boolean) => void;
   onOpenProfile?: () => void;
@@ -1004,7 +1060,7 @@ export function CheckpointView(props: {
         <section className="card">
           <QuickTests
             since={today}
-            keepSignIn={props.keepSignIn}
+            onOpen={props.onOpenTest}
             placements={list}
             onSaved={(p) => {
               add(p);

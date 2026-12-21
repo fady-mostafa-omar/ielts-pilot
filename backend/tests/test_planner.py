@@ -908,3 +908,70 @@ def test_the_detailed_assessment_beats_the_quick_test(client: TestClient) -> Non
     gate = client.get("/api/v1/phase", params={"today": today}).json()["gate"]
     assert gate["source"] == "detailed" and gate["level"] == 7.0 and gate["detailed"] is True
     assert gate["bands"] == dict.fromkeys(SKILLS, 7.0)
+
+
+# ---------------------------------------------------------------- v0.0.21 feasibility
+
+SAT_TO_THU = frozenset({6, 0, 1, 2, 3, 4})
+
+
+def test_feasibility_says_the_least_daily_time() -> None:
+    # 5.5 → 7.0 is 150 hours; level-up to 6.5 (100 hours) before the last 5 weeks
+    r = planner.feasibility(date(2026, 12, 21), 5.5, 7.0, date(2027, 3, 20), 180, SAT_TO_THU)
+    assert r["total_hours"] == 150 and r["levelup_hours"] == 100
+    assert r["fits"] is True and r["min_daily_minutes"] == 150
+    assert r["min_daily_minutes"] % 30 == 0
+    assert r["levelup_weeks"] == 6  # 100 h at 18 h a week
+    assert r["prep_deadline"] == date(2027, 2, 13)
+    assert r["options"] == {"daily_minutes": None, "exam_date": None, "target": None}
+
+
+def test_feasibility_gives_three_ways_out() -> None:
+    r = planner.feasibility(date(2026, 12, 21), 5.5, 7.0, date(2027, 3, 20), 90, SAT_TO_THU)
+    assert r["fits"] is False and r["min_daily_minutes"] == 150
+    opt = r["options"]
+    assert opt["daily_minutes"] == 150
+    later = planner.feasibility(date(2026, 12, 21), 5.5, 7.0, opt["exam_date"], 90, SAT_TO_THU)
+    day_before = planner.feasibility(date(2026, 12, 21), 5.5, 7.0,
+                                     opt["exam_date"] - timedelta(days=1), 90, SAT_TO_THU)
+    assert later["fits"] is True and day_before["fits"] is False  # the earliest that fits
+    assert opt["target"] == 6.5
+    lower = planner.feasibility(date(2026, 12, 21), 5.5, 6.5, date(2027, 3, 20), 90, SAT_TO_THU)
+    assert lower["fits"] is True
+
+
+def test_feasibility_without_level_or_exam_date() -> None:
+    none = planner.feasibility(date(2026, 12, 21), None, 7.0, date(2027, 3, 20), 120, SAT_TO_THU)
+    assert none["fits"] is None and none["gap"] is None
+    open_ = planner.feasibility(date(2026, 12, 21), 5.5, 7.0, None, 180, SAT_TO_THU)
+    assert open_["fits"] is None and open_["levelup_weeks"] == 6
+    ready = planner.feasibility(date(2026, 12, 21), 6.5, 7.0, date(2027, 3, 20), 60, SAT_TO_THU)
+    assert ready["ready"] is True and ready["levelup_hours"] == 0 and ready["fits"] is True
+
+
+def test_feasibility_when_the_exam_is_too_close() -> None:
+    r = planner.feasibility(date(2026, 12, 21), 4.0, 7.0, date(2027, 1, 10), 60, SAT_TO_THU)
+    assert r["fits"] is False and r["impossible"] is True and r["min_daily_minutes"] is None
+    assert r["options"]["daily_minutes"] is None
+    assert r["options"]["exam_date"] is not None
+
+
+def test_feasibility_endpoint_needs_no_profile(client: TestClient) -> None:
+    res = client.post("/api/v1/plan/feasibility", json={
+        "today": "2026-12-21", "level": 5.5, "target": 7.0, "exam_date": "2027-03-20",
+        "study_weekdays": [6, 0, 1, 2, 3, 4], "daily_minutes": 90})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["fits"] is False and body["min_daily_minutes"] == 150
+    assert body["prep_deadline"] == "2027-02-13" and body["options"]["exam_date"] > "2027-03-20"
+
+
+def test_levelup_weeks_run_to_the_gate(client: TestClient) -> None:
+    _setup(client, target_overall=7.0, study_minutes_per_day=180, study_days_per_week=6)
+    today = date.today().isoformat()
+    client.post("/api/v1/placements", json={
+        "test": "dalilk_13english", "level_label": "Intermediate", "approx_band": 5.5,
+        "taken_on": today})
+    status = client.get("/api/v1/phase", params={"today": today}).json()
+    assert status["gap"] == 1.5
+    assert status["levelup_weeks"] == 6  # (1.5 - 0.5) × 100 h at 18 h a week, not 9

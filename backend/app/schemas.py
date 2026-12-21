@@ -414,6 +414,19 @@ class EstimateIn(BaseModel):
     hours_per_band: int = Field(default=100, ge=50, le=600)  # ignored: fixed at 100 (D-043)
 
 
+class FeasibilityIn(BaseModel):
+    """v0.0.21: does the plan fit (setup, before anything is saved)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    today: date
+    level: Band | None = None
+    target: Band
+    exam_date: date | None = None
+    study_weekdays: list[int] = Field(min_length=1, max_length=7)
+    daily_minutes: int = Field(ge=MIN_DAY_MINUTES, le=MAX_DAY_MINUTES)
+
+
 class PlanTaskOut(BaseModel):
     id: int
     plan_date: date

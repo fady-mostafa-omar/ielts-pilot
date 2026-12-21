@@ -1,6 +1,7 @@
 """Owner settings, the hours-to-goal estimate, and the day-by-day plan (planner-3)."""
 
 import json
+import math
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
@@ -24,7 +25,15 @@ from app.models import (
     SkillLevel,
     StudySession,
 )
-from app.schemas import EstimateIn, PhaseIn, PlanTaskOut, RestartIn, SettingsIO, SkipIn
+from app.schemas import (
+    EstimateIn,
+    FeasibilityIn,
+    PhaseIn,
+    PlanTaskOut,
+    RestartIn,
+    SettingsIO,
+    SkipIn,
+)
 
 router = APIRouter(prefix="/api/v1")
 
@@ -353,6 +362,18 @@ def _estimate_dict(inputs: planner.PlanInputs, session: Session | None = None) -
     return data
 
 
+@router.post("/plan/feasibility")
+def feasibility_preview(body: FeasibilityIn) -> dict:
+    """v0.0.21: the setup's check while the learner types the time and the exam date."""
+    data = planner.feasibility(body.today, body.level, body.target, body.exam_date,
+                               body.daily_minutes, frozenset(body.study_weekdays))
+    for key in ("exam_date", "prep_deadline"):
+        data[key] = data[key].isoformat() if data[key] else None
+    opt = data["options"]
+    opt["exam_date"] = opt["exam_date"].isoformat() if opt["exam_date"] else None
+    return data
+
+
 @router.post("/plan/estimate")
 def estimate_preview(body: EstimateIn) -> dict:
     targets = {s: (body.targets or {}).get(s, body.target_overall) for s in SKILLS}
@@ -618,8 +639,11 @@ def phase_status(ctx: Ctx, today: date) -> dict:
         deadline = planner.prep_deadline(inputs)
         weekly_hours = profile.study_minutes_per_day * len(inputs.weekdays) / 60
         gap = None if gate["level"] is None else max(0.0, target - gate["level"])
-        weeks = (None if gap is None or weekly_hours <= 0
-                 else max(1, -(-gap * planner.HOURS_PER_BAND // weekly_hours)))
+        # v0.0.21 (owner, 2026-12-21): level-up runs to the gate (target - 0.5), not the target
+        up = None if gap is None else max(0.0, gap - planner.GATE_MARGIN)
+        weeks = (None if up is None or weekly_hours <= 0
+                 else 0 if up == 0
+                 else max(1, math.ceil(up * planner.HOURS_PER_BAND / weekly_hours)))
         check = planner.next_checkpoint(inputs) if phase == "levelup" else None
         checkpoint_today = check == today
         if checkpoint_today:  # the one after today, for "next checkpoint: …"

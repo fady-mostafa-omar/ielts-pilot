@@ -13,6 +13,7 @@ import {
   KnowExamScreen,
   PlacementResult,
   PlacementScreen,
+  TestRunner,
 } from "./screens/Phase";
 import { PlanScreen } from "./screens/Plan";
 import { ProgressScreen } from "./screens/Progress";
@@ -45,7 +46,8 @@ type Page =
   | { kind: "answers" } // v0.0.17
   | { kind: "settings"; tab?: SettingsTab }
   | { kind: "study"; study: StudyTarget; back: Page }
-  | { kind: "test"; test: PlacementTest; back: Page }
+  // v0.0.21: `chain` runs Dalilk's two quick tests one after the other (the placement page)
+  | { kind: "test"; test: PlacementTest; back: Page; chain?: boolean }
   // v0.0.20 (D-051): «اعرف امتحانك» once, the quick tests, the result, the detailed test
   | { kind: "know_exam" }
   | { kind: "placement" }
@@ -129,13 +131,16 @@ export function App() {
     await boot();
   };
 
-  const reloadUser = async () => {
+  const reloadUser = async (afterSetup = false) => {
     const next = await loadUser();
     if (next.kind === "ready") setLang(next.profile.interface_language);
+    // v0.0.21 (owner): setup now holds «اعرف امتحانك» and the tests; it ends on the result
     setPage(
-      next.kind === "ready" && next.settings.know_exam_seen !== true
-        ? { kind: "know_exam" }
-        : { kind: "home" },
+      afterSetup
+        ? { kind: "result" }
+        : next.kind === "ready" && next.settings.know_exam_seen !== true
+          ? { kind: "know_exam" }
+          : { kind: "home" },
     );
     setPhase(next);
   };
@@ -146,9 +151,9 @@ export function App() {
     setPhase((p) => (p.kind === "ready" ? { ...p, levels } : p));
   };
 
-  const openTest = async (test: PlacementTest, back: Page) => {
+  const openTest = async (test: PlacementTest, back: Page, chain = false) => {
     setPlacements(await api.placements().catch(() => []));
-    setPage({ kind: "test", test, back });
+    setPage({ kind: "test", test, back, chain });
   };
 
   return (
@@ -163,7 +168,7 @@ export function App() {
           />
         )}
         {phase.kind === "setup" && (
-          <SetupScreen lang={lang} onLangChange={setLang} onDone={() => void reloadUser()} />
+          <SetupScreen lang={lang} onLangChange={setLang} onDone={() => void reloadUser(true)} />
         )}
         {phase.kind === "ready" && (
           <Shell page={page} onNavigate={setPage} update={update}>
@@ -193,7 +198,7 @@ export function App() {
             )}
             {page.kind === "placement" && (
               <PlacementScreen
-                keepSignIn={phase.settings.web_keep_signin === true}
+                onOpenTest={(test) => void openTest(test, { kind: "placement" }, true)}
                 onNext={() => {
                   void refreshLevels();
                   setPage({ kind: "result" });
@@ -259,7 +264,20 @@ export function App() {
                 onBack={() => setPage(page.back)}
               />
             )}
-            {page.kind === "test" && (
+            {page.kind === "test" && page.chain && (
+              <TestRunner
+                test={page.test}
+                chain
+                keepSignIn={phase.settings.web_keep_signin === true}
+                existing={placements}
+                onSaved={(p) => {
+                  setPlacements((list) => [p, ...list]);
+                  void refreshLevels();
+                }}
+                onDone={() => setPage(page.back)}
+              />
+            )}
+            {page.kind === "test" && !page.chain && (
               <PlacementTestView
                 test={page.test}
                 keepSignIn={phase.settings.web_keep_signin === true}
@@ -284,7 +302,7 @@ export function App() {
                 }}
                 onLevelsChanged={(levels) => setPhase({ ...phase, levels })}
                 onSettingsChanged={(settings) => setPhase({ ...phase, settings })}
-                onDataReplaced={reloadUser}
+                onDataReplaced={() => reloadUser()}
                 onOpenTest={(test) => void openTest(test, { kind: "settings", tab: "levels" })}
                 onOpenSite={(study) =>
                   setPage({ kind: "study", study, back: { kind: "settings", tab: "accounts" } })

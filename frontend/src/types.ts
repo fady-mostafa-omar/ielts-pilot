@@ -135,6 +135,28 @@ export interface AppSettings {
 export type PlanPhase = "levelup" | "examprep";
 
 /** GET /phase: where the learner is and what the gate reads. */
+/** v0.0.21: does the plan fit, and the least daily time that makes it (setup). */
+export interface Feasibility {
+  level: number | null;
+  target: number;
+  gap: number | null;
+  total_hours: number | null;
+  levelup_hours: number | null;
+  levelup_weeks: number | null;
+  exam_date: string | null;
+  prep_deadline: string | null;
+  prep_weeks: number;
+  weeks_to_exam: number | null;
+  levelup_weeks_available: number | null;
+  hours_available: number | null;
+  study_days_left: number | null;
+  min_daily_minutes: number | null;
+  fits: boolean | null;
+  impossible: boolean;
+  ready: boolean;
+  options: { daily_minutes: number | null; exam_date: string | null; target: number | null };
+}
+
 export interface PhaseStatus {
   phase: PlanPhase;
   since: string;

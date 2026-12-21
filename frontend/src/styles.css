@@ -4054,3 +4054,37 @@ details.lab-card > summary {
 .ph-focus-head { padding: 14px 24px 0; }
 .ready-line { color: var(--muted); display: flex; gap: 6px; align-items: flex-start; margin: 0; }
 .ph-gap > .stack-xs + .ph-sk { border-top: 0; }
+
+/* ---------- v0.0.21: setup in six steps, the plan check (images fix-a, fix-b, fix-c) ---------- */
+.setup-card.wide { max-width: 980px; padding: 26px 32px; }
+.setup-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 0; padding: 0; }
+.setup-chips li { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: #eef0f3; color: var(--faint); }
+.setup-chips li:not(:last-child)::after { content: "←"; margin-inline-start: 10px; color: #b6bcc6; font-weight: 400; }
+html[dir="ltr"] .setup-chips li:not(:last-child)::after { content: "→"; }
+.setup-chips li.done { background: var(--accent-soft); color: var(--accent-text); }
+.setup-chips li.now { background: var(--gold); color: var(--gold-ink); }
+.setup-chips li { position: relative; }
+.fz-card { border-radius: 16px; padding: 18px 20px; border: 1px solid var(--accent-line); background: #e9f5f1; }
+.fz-card.fz-nofit { border-color: #f4c38f; background: #fff6ee; }
+.fz-card.fz-info { background: #f5faf8; }
+.fz-card h2 { margin: 0; font-size: 20px; }
+.fz-card p { margin: 0; }
+.fz-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.fz-stat { background: #fff; border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; }
+.fz-stat b { font-size: 22px; }
+.fz-bar { display: flex; height: 34px; border-radius: 999px; overflow: hidden; font-size: 13px; font-weight: 700; color: #fff; }
+.fz-bar span { display: flex; align-items: center; justify-content: center; padding: 0 8px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fz-bar .up { background: #1d9a7f; }
+.fz-bar .over { background: #b42318; }
+.fz-bar .prep { background: #0f5a4a; }
+.fz-bar .tests { background: #94a3b8; }
+.fz-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.fz-option { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: start;
+  background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; cursor: pointer; font: inherit; }
+.fz-option:hover { border-color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 760px) { .fz-stats, .fz-options { grid-template-columns: 1fr; } }
+.ph-typed.stacked { padding: 12px; }
+.ph-typed.stacked .ph-field { width: 100%; }
+.ph-runner .pill { align-self: flex-start; }

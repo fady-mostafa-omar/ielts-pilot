@@ -743,6 +743,110 @@ def next_checkpoint(inputs: PlanInputs) -> date | None:
     return None
 
 
+MAX_DAILY_MINUTES = 14 * 60
+FEASIBILITY_YEARS = 3
+
+
+def _calendar(today: date, weekdays: frozenset[int], days: int) -> list[int]:
+    """cum[i] = study days from today to today + i - 1 (cum[0] = 0)."""
+    cum = [0]
+    for i in range(days):
+        cum.append(cum[-1] + (js_weekday(today + timedelta(i)) in weekdays))
+    return cum
+
+
+def _exam_windows(today: date, exam: date) -> tuple[date, date]:
+    """(prep deadline, last study day) for an exam date, as the plan computes them."""
+    last = exam - timedelta(days=LAST_STUDY_OFFSET)
+    return week_start(last) - timedelta(weeks=MIN_PREP_WEEKS - 1), last
+
+
+def feasibility(today: date, level: float | None, target: float, exam_date: date | None,
+                daily_minutes: int, weekdays: frozenset[int],
+                hours_per_band: int = HOURS_PER_BAND) -> dict:
+    """v0.0.21 (owner, 2026-12-21): does the plan fit, and the least daily time that makes it.
+
+    The hours are the fixed 100 per band (D-043). Level-up goes to target - 0.5 (the gate) and
+    must end before the last MIN_PREP_WEEKS weeks; all the hours must fit before the last study
+    day. The least daily time is the larger of the two needs, rounded up to half an hour. When
+    it does not fit: the time that would, the earliest exam date that would at the time typed,
+    and the highest target that would by the exam date typed."""
+    out: dict = {
+        "level": level, "target": target, "gap": None, "total_hours": None,
+        "levelup_hours": None, "levelup_weeks": None, "exam_date": exam_date,
+        "prep_deadline": None, "prep_weeks": MIN_PREP_WEEKS, "weeks_to_exam": None,
+        "levelup_weeks_available": None, "hours_available": None, "study_days_left": None,
+        "min_daily_minutes": None,
+        "fits": None, "impossible": False, "ready": False,
+        "options": {"daily_minutes": None, "exam_date": None, "target": None},
+    }
+    if level is None:
+        return out
+    gap = max(0.0, target - level)
+    total = gap * hours_per_band
+    up = max(0.0, gap - GATE_MARGIN) * hours_per_band
+    per_week = daily_minutes * len(weekdays)
+    out.update(gap=gap, total_hours=total, levelup_hours=up, ready=gap <= GATE_MARGIN)
+    out["levelup_weeks"] = (0 if up == 0 else None if per_week <= 0
+                            else math.ceil(up * 60 / per_week))
+    if exam_date is None or exam_date <= today:
+        return out
+
+    span = (exam_date - today).days + FEASIBILITY_YEARS * 366
+    cum = _calendar(today, weekdays, span)
+
+    def days_until(d: date) -> int:  # study days from today to d, d included
+        i = (d - today).days + 1
+        return 0 if i <= 0 else cum[min(i, len(cum) - 1)]
+
+    def needs(exam: date, up_h: float, total_h: float) -> int | None:
+        deadline, last = _exam_windows(today, exam)
+        n_up = days_until(deadline - timedelta(days=1))
+        n_all = days_until(last)
+        need = 0.0
+        if up_h > 0:
+            if n_up == 0:
+                return None
+            need = up_h * 60 / n_up
+        if total_h > 0:
+            if n_all == 0:
+                return None
+            need = max(need, total_h * 60 / n_all)
+        return _ceil_to(need, 30)
+
+    deadline, last = _exam_windows(today, exam_date)
+    out["prep_deadline"] = deadline
+    out["weeks_to_exam"] = max(0, round((exam_date - today).days / 7))
+    out["levelup_weeks_available"] = max(0, (deadline - today).days // 7)
+    out["study_days_left"] = days_until(last)
+    out["hours_available"] = round(out["study_days_left"] * daily_minutes / 60, 1)
+    least = needs(exam_date, up, total)
+    out["impossible"] = least is None or least > MAX_DAILY_MINUTES
+    out["min_daily_minutes"] = None if out["impossible"] else least
+    out["fits"] = not out["impossible"] and daily_minutes >= least
+    if out["fits"]:
+        return out
+
+    if not out["impossible"]:
+        out["options"]["daily_minutes"] = least
+    if daily_minutes > 0 and weekdays:
+        for i in range(1, FEASIBILITY_YEARS * 366):
+            exam = exam_date + timedelta(days=i)
+            n = needs(exam, up, total)
+            if n is not None and n <= daily_minutes:
+                out["options"]["exam_date"] = exam
+                break
+    t = target - 0.5
+    while t > level:
+        g = t - level
+        n = needs(exam_date, max(0.0, g - GATE_MARGIN) * hours_per_band, g * hours_per_band)
+        if n is not None and n <= daily_minutes:
+            out["options"]["target"] = t
+            break
+        t -= 0.5
+    return out
+
+
 def study_weeks(inputs: PlanInputs) -> int | None:
     """Calendar weeks (from Saturday) from the plan start to the last study day."""
     last = last_study_date(inputs)
