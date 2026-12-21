@@ -248,7 +248,26 @@ The owner's screenshot showed Daily English Listening (DLK-11) opening the old p
 - [x] Phrase-video task only on as many days as there are videos; no daily prompt repeats
 - [x] v0.0.19 published (2026-11-28): Windows and Linux CI green, the .deb installed and started on Ubuntu 22.04 and 24.04
 
-## Next (agreed 2026-11-28, in this order)
+## v0.0.20 — Two phases: level-up, then exam prep (D-051)
+- [x] «اعرف امتحانك» once; placement = Dalilk's two quick tests, the result typed, «التالي: نتيجتك»
+- [x] The result: the overall score against the target, the speaking level name, the rule, the decision, the journey
+- [x] Level-up: language only — Dalilk's podcast and BBC 6 Minute English day about; Dalilk's novels and stories by band day about; a paragraph and a short speaking answer at your level with the tutor
+- [x] A checkpoint every third week; the gate at half a band from the target; the optional detailed assessment
+- [x] Exam prep: Dalilk's order, the ladder's warm-ups, only the card review from level-up
+- [x] The exam-date conflict asks: start exam prep anyway, move the exam, or lower the target
+- [x] The tutor's chat in one order (Understood → Ready → one question → answer → marking and model answer), every message ending with "➜ Next:"
+- [x] Stories by band in the library; the plan's week as chips; why the time is shared like this
+- [ ] v0.0.20 published
+
+## Next (agreed 2026-12-21, in this order; images first, build after «ابدأ»)
+- **v0.0.21 — writing and speaking in both phases:** level-up's length ladder (15 → 30 → 45 → 60 s); exam prep's learn → see an example → try, questions easy → hard, fading support
+- **v0.0.22 — grammar:** 30 lessons in level-up (Dalilk's 17 rules, then about 13 from the British Council B1–B2 list): a quick check (80 % skips), one explainer video, the written rule, a test with the score typed, a second explainer and our own questions under 80 %
+- **v0.0.23 — exam prep in detail:** a technique video then a test of the same type; question-type pages; optional English channel videos after review
+- **v0.0.24 — from the book:** reading passage timing by target; question-type cards; Task 1 trend words; the dictionary and spaced-repetition explainer
+- **v0.0.25 — follow-up:** a weekly report as PDF and a message for a follower; a daily reminder; an hours counter
+- **v0.1:** the sources page, the introduction video when the owner asks, the rights review (including the name), Windows test
+
+## Agreed 2026-11-28 (replaced by the list above on 2026-12-21)
 - ~~**v0.0.19 — the labs:** writing and speaking from day one on a ladder (stages A, B, C, then the exam in full), one question at a time, ROM and the three tenses in speaking, the book's paragraph plans in writing, the tutor's opening message carries the learner's level, stage, this week's study and most repeated mistakes; the phrase-video task only on as many days as there are videos; no task repeats by accident (checked over a whole plan). Approximate marks in the warm-ups, never counted as a level~~ — done above
 - **v0.0.20 — from the book:** «اعرف امتحانك» and a first-day task; reading and listening cards before tests; a passage timer for reading by target band; Task 1 trend words; the spaced-repetition explainer
 - **v0.0.21 — follow-up:** a daily reminder; a weekly report as PDF with a short text to send to someone who follows the learner up

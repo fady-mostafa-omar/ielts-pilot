@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
 import { ContentsCard } from "./Journey";
+import { StoriesByBand, usePhaseStatus } from "./Phase";
 import { Icon, SkillBadge } from "../icons";
 import {
   type CardDeck,
@@ -129,6 +130,7 @@ export function LibraryScreen(props: {
   const [skill, setSkill] = useState<ResourceSkill>("reading");
   const [error, setError] = useState<string | null>(null);
   const [notebook, setNotebook] = useState(false); // v0.0.12: the mistakes notebook
+  const { status } = usePhaseStatus(); // v0.0.20: the stories at your band
 
   const load = () =>
     api
@@ -245,6 +247,23 @@ export function LibraryScreen(props: {
 
       {/* v0.0.18: what the app holds, in three columns */}
       <ContentsCard />
+
+      {/* v0.0.20 (D-051): the stories and novels by band */}
+      {(filter === "all" || filter === "reading") && (
+        <StoriesByBand
+          level={status?.gate.level ?? null}
+          onOpen={(url, name) =>
+            props.onStudy({
+              title: name,
+              target: { url },
+              resource: null,
+              skill: "reading",
+              activityCode: null,
+              timer: true,
+            })
+          }
+        />
+      )}
 
       {notebook && <MistakesNotebook onClose={() => setNotebook(false)} />}
 

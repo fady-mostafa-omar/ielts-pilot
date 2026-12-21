@@ -209,3 +209,29 @@ def test_0006_keeps_episodes_and_downgrade_drops_english(tmp_path: Path) -> None
     assert feeds == ["dalilk_ielts"]
     assert "ix_podcast_feed_number" in indexes
     engine.dispose()
+
+
+def test_0015_adds_the_bbc_feed_and_downgrade_drops_it(tmp_path: Path) -> None:
+    _make_db_at(tmp_path, "0014")
+    settings = settings_for(tmp_path)
+    create_app(settings)  # upgrades to head
+    engine = make_engine(settings.db_path)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    insert = text(
+        "INSERT INTO podcast_episodes (feed, guid, number, title, audio_url, summary, "
+        "position_seconds, plays, stage, created_at, updated_at) "
+        "VALUES (:feed, :guid, NULL, 'x', 'https://a/1.mp3', '', 0, 0, 1, :t, :t)"
+    )
+    with engine.begin() as conn:
+        conn.execute(insert, {"feed": "dalilk_ielts", "guid": "g1", "t": now})
+        conn.execute(insert, {"feed": "bbc_6min", "guid": "g2", "t": now})
+        with pytest.raises(Exception, match="CHECK"):
+            conn.execute(insert, {"feed": "other", "guid": "g3", "t": now})
+    cfg = _config()
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0014")
+    with engine.connect() as conn:
+        feeds = [r[0] for r in conn.execute(text("SELECT feed FROM podcast_episodes"))]
+    assert feeds == ["dalilk_ielts"]
+    engine.dispose()

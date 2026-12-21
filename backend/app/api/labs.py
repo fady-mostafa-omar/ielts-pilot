@@ -94,12 +94,14 @@ def _band(value: float | None) -> float | None:
     return value
 
 
-STEP = re.compile(r"^[ABC]-(T[12]|P[123]|P23)$")  # v0.0.19: warm-up steps (D-050)
+# v0.0.19: warm-up steps (D-050); v0.0.20: level-up tasks "L-<genre or topic>" (D-051) — both
+# approximate practice, never a level entry
+STEP = re.compile(r"^([ABC]-(T[12]|P[123]|P23)|L-[a-z]{2,8})$")
 
 
 def _step(value: str | None) -> str | None:
     if value is not None and not STEP.match(value):
-        raise ValueError("a warm-up step such as A-T2 or C-P23")
+        raise ValueError("a warm-up step such as A-T2, or a level-up task such as L-opinion")
     return value
 
 

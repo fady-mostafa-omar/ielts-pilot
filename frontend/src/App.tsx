@@ -8,6 +8,12 @@ import { FocusRunner } from "./screens/Focus";
 import { HomeScreen } from "./screens/Home";
 import { LibraryScreen } from "./screens/Library";
 import { PlacementTestView } from "./screens/Placement";
+import {
+  DetailedScreen,
+  KnowExamScreen,
+  PlacementResult,
+  PlacementScreen,
+} from "./screens/Phase";
 import { PlanScreen } from "./screens/Plan";
 import { ProgressScreen } from "./screens/Progress";
 import { SettingsScreen, type SettingsTab } from "./screens/Settings";
@@ -39,7 +45,12 @@ type Page =
   | { kind: "answers" } // v0.0.17
   | { kind: "settings"; tab?: SettingsTab }
   | { kind: "study"; study: StudyTarget; back: Page }
-  | { kind: "test"; test: PlacementTest; back: Page };
+  | { kind: "test"; test: PlacementTest; back: Page }
+  // v0.0.20 (D-051): «اعرف امتحانك» once, the quick tests, the result, the detailed test
+  | { kind: "know_exam" }
+  | { kind: "placement" }
+  | { kind: "result" }
+  | { kind: "detailed" };
 
 const STATE_ATTR: Record<Phase["kind"], string> = {
   booting: "booting",
@@ -96,7 +107,10 @@ export function App() {
     try {
       await waitForBackend();
       const next = await loadUser();
-      if (next.kind === "ready") setLang(next.profile.interface_language);
+      if (next.kind === "ready") {
+        setLang(next.profile.interface_language);
+        if (next.settings.know_exam_seen !== true) setPage({ kind: "know_exam" });
+      }
       setPhase(next);
     } catch (e) {
       setPhase({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
@@ -118,7 +132,11 @@ export function App() {
   const reloadUser = async () => {
     const next = await loadUser();
     if (next.kind === "ready") setLang(next.profile.interface_language);
-    setPage({ kind: "home" });
+    setPage(
+      next.kind === "ready" && next.settings.know_exam_seen !== true
+        ? { kind: "know_exam" }
+        : { kind: "home" },
+    );
     setPhase(next);
   };
 
@@ -158,6 +176,44 @@ export function App() {
                 onOpenSettings={(tab) => setPage({ kind: "settings", tab })}
                 onContinue={() => setPage({ kind: "focus" })}
                 onOpenPlan={(restart) => setPage({ kind: "plan", restart })}
+                onOpenPlacement={() => setPage({ kind: "placement" })}
+                onDetailed={() => setPage({ kind: "detailed" })}
+                onOpenProfile={() => setPage({ kind: "settings", tab: "profile" })}
+              />
+            )}
+            {page.kind === "know_exam" && (
+              <KnowExamScreen
+                onNext={() => {
+                  void api
+                    .saveSettings({ know_exam_seen: true })
+                    .then((settings) => setPhase((p) => (p.kind === "ready" ? { ...p, settings } : p)));
+                  setPage({ kind: "placement" });
+                }}
+              />
+            )}
+            {page.kind === "placement" && (
+              <PlacementScreen
+                keepSignIn={phase.settings.web_keep_signin === true}
+                onNext={() => {
+                  void refreshLevels();
+                  setPage({ kind: "result" });
+                }}
+                onDetailed={() => setPage({ kind: "detailed" })}
+              />
+            )}
+            {page.kind === "result" && (
+              <PlacementResult
+                profile={phase.profile}
+                onStarted={() => setPage({ kind: "home" })}
+                onDetailed={() => setPage({ kind: "detailed" })}
+                onOpenPlan={(restart) => setPage({ kind: "plan", restart })}
+                onOpenProfile={() => setPage({ kind: "settings", tab: "profile" })}
+              />
+            )}
+            {page.kind === "detailed" && (
+              <DetailedScreen
+                onStudy={(study) => setPage({ kind: "study", study, back: page })}
+                onBack={() => setPage({ kind: "result" })}
               />
             )}
             {page.kind === "plan" && (
@@ -176,8 +232,12 @@ export function App() {
               <FocusRunner
                 keepSignIn={phase.settings.web_keep_signin === true}
                 settings={phase.settings}
+                profile={phase.profile}
                 onExit={() => setPage({ kind: "home" })}
                 onOpenLibrary={() => setPage({ kind: "library" })}
+                onDetailed={() => setPage({ kind: "detailed" })}
+                onOpenPlan={(restart) => setPage({ kind: "plan", restart })}
+                onOpenProfile={() => setPage({ kind: "settings", tab: "profile" })}
               />
             )}
             {page.kind === "progress" && (
@@ -270,7 +330,10 @@ function Shell(props: {
           <span dir="ltr">{t("app_name")}</span>
         </span>
         {NAV.map((item) => {
-          const active = props.page.kind === item.kind;
+          const kind = ["know_exam", "placement", "result", "detailed"].includes(props.page.kind)
+            ? "home"
+            : props.page.kind;
+          const active = kind === item.kind;
           return (
             <button
               key={item.kind}

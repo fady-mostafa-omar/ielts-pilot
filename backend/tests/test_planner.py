@@ -396,14 +396,28 @@ def test_self_logged_time_counts_toward_a_task(client: TestClient) -> None:
     assert missing.status_code == 404
 
 
-# ------------------------------------------------------------------ planner-4
+# ------------------------------------------------------------- planner-12 (D-051)
 
 SAT = date(2026, 11, 7)  # a Saturday: weeks start on Saturday
 EXAM12 = date(2027, 1, 30)  # last study day 2027-01-25 -> 12 study weeks from SAT
+EXAM8 = date(2027, 1, 2)  # last study day 2026-12-28 -> 8 study weeks from SAT
+LEVELUP_ONLY = {"L-EXT", "R-EXT", "R-STORY", "W-LANG", "S-LANG", "CHECK", "S-PHRASE",
+                "L-SPELL", "V-PHRASES"}
+EXAM_ONLY = {"P-TEST", "P-SAMPLE", "P-VID", "P-REV", "W-T1", "W-T2", "S-PRAC", "W-STEP",
+             "S-STEP", "MOCK"}
 
 
 def p4(**over) -> PlanInputs:
+    """Level-up from SAT (a new plan's phase), exam on EXAM12."""
     base = {"today": SAT, "plan_start": SAT, "exam_date": EXAM12}
+    base.update(over)
+    return inputs(**base)
+
+
+def ep(**over) -> PlanInputs:
+    """Exam prep from SAT, exam on EXAM8: round 1 in weeks 0-3, round 2 in weeks 4-7."""
+    base = {"today": SAT, "plan_start": SAT, "exam_date": EXAM8, "phase": "examprep",
+            "phase_start": SAT}
     base.update(over)
     return inputs(**base)
 
@@ -416,140 +430,228 @@ def codes(blocks) -> list[str]:
     return [b.activity_code for b in blocks]
 
 
-def test_development_on_dalilks_ratio_and_never_under_an_hour() -> None:
-    # Dalilk: 1 hour of 3, split 30:20:5:5; it grows with the day and never goes under an
-    # hour (owner 2026-11-03, D-039)
-    assert planner.dev_minutes(180) == {"listening": 30, "reading": 20, "writing": 5,
-                                        "speaking": 5}
-    assert planner.dev_minutes(120) == {"listening": 30, "reading": 20, "writing": 5,
-                                        "speaking": 5}
-    assert planner.dev_minutes(360) == {"listening": 60, "reading": 40, "writing": 10,
-                                        "speaking": 10}
-    assert planner.dev_minutes(60) == {"listening": 30, "reading": 20, "writing": 5,
-                                       "speaking": 5}
-    assert sum(planner.dev_minutes(45).values()) == 45
-    for daily in (180, 240, 360, 600):
-        dev = sum(planner.dev_minutes(daily).values())
-        assert abs(dev - daily / 3) <= 5
-    for daily in (60, 90, 120, 150):
-        assert sum(planner.dev_minutes(daily).values()) == 60
+def block(blocks, code: str):
+    return next(b for b in blocks if b.activity_code == code)
+
+
+# ---------------------------------------------------------------- the gate
+
+
+def test_the_gate_is_half_a_band_from_the_target() -> None:
+    assert planner.gate_ready(6.5, 7.0) and planner.gate_ready(7.5, 7.0)
+    assert not planner.gate_ready(6.0, 7.0) and not planner.gate_ready(None, 7.0)
+
+
+def test_level_up_until_the_last_five_weeks_before_the_exam() -> None:
+    i = p4()
+    # last study day Mon 2027-01-25 -> its week starts 2027-01-23; five weeks: from 12-26
+    assert planner.prep_deadline(i) == date(2026, 12, 26)
+    assert planner.phase_on(i, date(2026, 12, 25)) == "levelup"
+    assert planner.phase_on(i, date(2026, 12, 26)) == "examprep"
+    plan = planner.week_plan(i)
+    assert plan["prep_start"] == date(2026, 12, 26) and plan["weeks"] == 5
+    assert "no_consolidation" in plan["notes"]
+    # no exam date: level-up stays open
+    open_ = p4(exam_date=None)
+    assert planner.week_plan(open_)["notes"] == ["open_levelup"]
+    assert planner.phase_on(open_, SAT + timedelta(days=300)) == "levelup"
+    # exam prep chosen: it starts on its own day, whatever the deadline
+    assert planner.phase_on(ep(exam_date=EXAM12), SAT) == "examprep"
+
+
+def test_a_checkpoint_every_third_week() -> None:
+    i = p4()
+    days = [d for d in (SAT + timedelta(n) for n in range(49)) if planner.is_checkpoint_day(i, d)]
+    assert days == [week(3), week(6)]  # the first study day of weeks 3 and 6
+    assert planner.next_checkpoint(i) == week(3)
+    assert planner.next_checkpoint(ep()) is None
+    _, blocks = day_blocks(i, week(3))
+    check = block(blocks, "CHECK")
+    assert check.minutes == planner.CHECK_MINUTES and check.content == {"kind": "checkpoint"}
+    assert sum(b.minutes for b in blocks) == 180
+    # from the phase's own start: a new level-up after a reset counts again
+    again = p4(phase_start=week(2))
+    assert not planner.is_checkpoint_day(again, week(3))
+    assert planner.is_checkpoint_day(again, week(5))
+
+
+# ---------------------------------------------------------------- level-up
+
+
+def test_level_up_minutes() -> None:
+    # 60 % listening and reading (60/40), the rest words, writing and speaking (owner)
+    assert planner.levelup_minutes(p4()) == {"listening": 65, "reading": 45, "words": 20,
+                                             "writing": 25, "speaking": 25}
+    assert sum(planner.levelup_minutes(p4(daily_minutes=60)).values()) == 60
+    # the detailed assessment moves time to the skills further from their target
+    gaps = p4(detailed=True, current={"listening": 5.0, "reading": 6.5, "writing": 6.5,
+                                     "speaking": 5.0})
+    m = planner.levelup_minutes(gaps)
+    assert m["listening"] > 65 and m["speaking"] > m["writing"]
+    assert sum(m.values()) == 180
+
+
+def test_level_up_is_language_only() -> None:
+    i = p4()
+    d = SAT
+    while planner.phase_on(i, d) == "levelup":
+        kind, blocks = day_blocks(i, d)
+        if kind == "study":
+            assert not EXAM_ONLY & set(codes(blocks)), (d, codes(blocks))
+            assert sum(b.minutes for b in blocks) == 180, d
+        d += timedelta(days=1)
+    assert d == date(2026, 12, 26)
+
+
+def test_level_up_sources_take_turns() -> None:
+    i = p4()  # mean level 5.875: Dalilk's IELTS podcast, intermediate novels, B2 stories
+    _, first = day_blocks(i, week(0))
+    assert codes(first)[:2] == ["T-VID", "L-EXT"]  # day 0: "how to listen" first
+    assert block(first, "L-EXT").content == {"kind": "podcast", "feed": "dalilk_ielts"}
+    assert block(first, "R-EXT").content == {"kind": "novel", "level": "intermediate"}
+    _, second = day_blocks(i, week(0, 1))
+    assert block(second, "L-EXT").content == {"kind": "podcast", "feed": "bbc_6min"}
+    assert block(second, "R-STORY").content == {"kind": "story", "bucket": "b2",
+                                                "source": "bc_story"}
+    assert block(second, "T-VID").content["skills"] == ["R"]  # day 1: "how to read"
+    _, fourth = day_blocks(i, week(0, 3))
+    assert block(fourth, "R-STORY").content["source"] == "linguapress_stories"
+    # the level picks the podcast, the novel and the story source
+    low = p4(gate_level=4.5)
+    assert block(day_blocks(low, week(0))[1], "L-EXT").content["feed"] == "dalilk_english"
+    assert block(day_blocks(low, week(0))[1], "R-EXT").content["level"] == "beginner"
+    assert block(day_blocks(low, week(0, 1))[1], "R-STORY").content["bucket"] == "b1"
+    high = p4(gate_level=7.0)
+    assert block(day_blocks(high, week(0, 1))[1], "R-STORY").content == {
+        "kind": "story", "bucket": "c1", "source": "nation_readers"}
+
+
+def test_level_up_writing_and_speaking_at_your_level() -> None:
+    i = p4(gate_level=5.5)
+    genres = [block(day_blocks(i, week(0, k))[1], "W-LANG").content["genre"] for k in range(4)]
+    assert genres == ["opinion", "describe", "compare", "story"]
+    first = day_blocks(i, week(0))[1]
+    assert block(first, "W-LANG").content == {"kind": "writing", "phase": "levelup",
+                                              "genre": "opinion", "words": [80, 100]}
+    assert block(first, "S-LANG").content == {"kind": "speaking", "phase": "levelup",
+                                              "topic": "you", "seconds": 45}
+    low, high = p4(gate_level=4.5), p4(gate_level=6.5)
+    assert block(day_blocks(low, week(0))[1], "W-LANG").content["words"] == [25, 50]
+    assert block(day_blocks(low, week(0))[1], "S-LANG").content["seconds"] == 15
+    assert block(day_blocks(high, week(0))[1], "W-LANG").content["words"] == [120, 150]
+    assert block(day_blocks(high, week(0))[1], "S-LANG").content["seconds"] == 60
+    # never a paragraph "about the chapter you read" (owner, 2026-12-21)
+    assert all("فصل" not in t for t in planner.TEXT["ar"]["W-LANG.do"].split("."))
 
 
 def test_podcast_time_in_whole_stages() -> None:
-    # a podcast = 4 stages x 15 min; the novel takes the difference
-    for daily in (120, 180, 240, 300, 360, 480):
-        for n in range(0, 70, 3):
-            day = SAT + timedelta(days=n)
-            kind, blocks = day_blocks(p4(daily_minutes=daily), day)
-            if not blocks:
-                continue
-            assert sum(b.minutes for b in blocks) in (daily, planner.MOCK_MINUTES), (daily, n)
-            for b in blocks:
-                if b.content and b.content.get("kind") == "podcast":
-                    assert b.minutes % planner.STAGE_MINUTES == 0, (daily, n, b)
+    # Dalilk's podcast = 4 stages x 15 min; the novel or story takes the difference. BBC's
+    # 6-minute episodes have no 15-minute stages.
+    for make in (p4, ep):
+        for daily in (120, 180, 240, 300, 360, 480):
+            for n in range(0, 49, 3):
+                kind, blocks = day_blocks(make(daily_minutes=daily), SAT + timedelta(days=n))
+                if not blocks:
+                    continue
+                assert sum(b.minutes for b in blocks) in (daily, planner.MOCK_MINUTES)
+                for b in blocks:
+                    c = b.content or {}
+                    if c.get("kind") == "podcast" and c.get("feed") != "bbc_6min":
+                        assert b.minutes % planner.STAGE_MINUTES == 0, (daily, n, b)
 
 
-def test_twelve_weeks_follow_dalilks_order() -> None:
-    plan = planner.week_plan(p4())
-    assert plan["weeks"] == 12 and plan["notes"] == []
-    assert [t for t, _ in plan["sequence"]] == [
-        "devL", "devL", "devR", "devR", "listening", "reading", "writing", "speaking",
-        "listening", "reading", "writing", "speaking",
-    ]
-    assert [r for _, r in plan["sequence"]][4:] == [1, 1, 1, 1, 2, 2, 2, 2]
-    # more weeks -> more development, two weeks at a time
-    longer = planner.week_plan(p4(exam_date=EXAM12 + timedelta(days=28)))
-    assert [t for t, _ in longer["sequence"][:8]] == [
-        "devL", "devL", "devR", "devR", "devL", "devL", "devR", "devR"]
+def test_spelling_and_phrase_videos_only_in_level_up() -> None:
+    i = p4()
+    assert planner.spelling_weekdays(i) == frozenset({0, 2})
+    _, sunday = day_blocks(i, week(0, 1))
+    spell = block(sunday, "L-SPELL")
+    assert spell.minutes == planner.SPELL_MINUTES
+    assert "الأحد" in spell.reason and "التلات" in spell.reason
+    assert "رفع المستوى" in spell.reason
+    for n in range(0, 49):
+        _, blocks = day_blocks(ep(), SAT + timedelta(days=n))
+        assert not {"L-SPELL", "S-PHRASE"} & set(codes(blocks)), n
 
 
-def test_short_plans_say_what_was_cut() -> None:
-    six = planner.week_plan(p4(exam_date=SAT + timedelta(days=45)))
-    assert "no_consolidation" in six["notes"] and "short_plan" in six["notes"]
-    assert [t for t, _ in six["sequence"]][-4:] == list(planner.EXAM_ROUND)
-    tiny = p4(exam_date=SAT + timedelta(days=20))
+# ---------------------------------------------------------------- exam prep
+
+
+def test_exam_prep_weeks_follow_dalilks_order() -> None:
+    plan = planner.week_plan(ep(exam_date=EXAM12))
+    assert plan["weeks"] == 12 and plan["notes"] == [] and plan["prep_start"] == SAT
+    assert [t for t, _ in plan["sequence"]] == list(planner.EXAM_ROUND) * 3
+    assert [r for _, r in plan["sequence"]] == [1] * 4 + [2] * 8
+    assert planner.week_plan(ep())["weeks"] == 8
+
+
+def test_short_exam_prep_says_what_was_cut() -> None:
+    six = planner.week_plan(ep(exam_date=SAT + timedelta(days=45)))
+    assert six["notes"] == ["no_consolidation"]
+    assert [t for t, _ in six["sequence"]][:4] == list(planner.EXAM_ROUND)
+    tiny = ep(exam_date=SAT + timedelta(days=20))
     assert "squeezed" in planner.week_plan(tiny)["notes"]
     seen = {planner.week_info(tiny, SAT + timedelta(days=i))[0] for i in range(16)}
     assert seen == {"L", "R", "W", "S"}
 
 
+def test_exam_prep_keeps_only_the_word_cards_from_level_up() -> None:
+    i = ep()
+    for n in range(0, 52):
+        d = SAT + timedelta(days=n)
+        kind, blocks = day_blocks(i, d)
+        assert not LEVELUP_ONLY & set(codes(blocks)), (d, codes(blocks))
+        if kind == "study":
+            cards = block(blocks, "V-CARDS")
+            assert cards.minutes == planner.CARDS_MINUTES
+            assert cards.reason == planner.TEXT["ar"]["CARDS2.reason"]
+
+
 def test_no_two_weekly_mock_any_more() -> None:
-    i = p4()
-    kinds = {day_kind(i, SAT + timedelta(days=n)) for n in range(70)}
+    kinds = {day_kind(p4(), SAT + timedelta(days=n)) for n in range(70)}
     assert "mock" not in kinds
 
 
-def test_listening_development_week() -> None:
-    kind, blocks = day_blocks(p4(), week(0))
-    assert kind == "study"
-    assert sum(b.minutes for b in blocks) == 180
-    assert codes(blocks)[:2] == ["T-VID", "L-EXT"]  # day 0: "how to listen" first
-    assert blocks[0].content == {"kind": "videos", "groups": ["dev"], "skills": ["L"],
-                                 "minutes": 10}
-    assert blocks[1].content == {"kind": "podcast", "feed": "dalilk_ielts"}
-    # development hour last (its podcast time joins the focus podcast task): the writing and
-    # speaking warm-ups (v0.0.19), and the daily-phrases video of its own
-    assert codes(blocks)[2:] == ["V-CARDS", "V-PHRASES", "R-EXT", "W-STEP", "S-STEP",
-                                 "S-PHRASE"]
-    assert blocks[-1].content["groups"] == ["phrases"]
-    _, later = day_blocks(p4(), week(0, 2))  # Monday: no intro video
-    assert codes(later)[0] == "L-EXT" and later[0].minutes > 60
-
-
-def test_reading_development_week_uses_novels_at_level() -> None:
-    _, blocks = day_blocks(p4(), week(2))
-    assert codes(blocks)[:2] == ["T-VID", "R-EXT"]
-    assert blocks[1].content == {"kind": "novel", "level": "intermediate"}
-    low = p4(current=dict.fromkeys(SKILLS, 4.5))
-    _, easy = day_blocks(low, week(2, 2))
-    assert easy[0].content == {"kind": "novel", "level": "beginner"}
-    assert [b.content for b in easy if b.activity_code == "L-EXT"][0]["feed"] == "dalilk_english"
-
-
-def test_listening_exam_week_techniques_then_tests() -> None:
-    _, tech = day_blocks(p4(), week(4))
+def test_listening_week_techniques_then_tests() -> None:
+    _, tech = day_blocks(ep(), week(0))
     assert codes(tech)[0] == "T-VID"
     assert tech[0].content["groups"] == ["core", "computer", "high"]  # target 7.0
     assert tech[0].content["skills"] == ["L"]
-    _, paper = day_blocks(p4(exam_format="paper"), week(4))
+    _, paper = day_blocks(ep(exam_format="paper"), week(0))
     assert "paper" in paper[0].content["groups"]
     # v0.0.14 (D-044): the official sample questions right after the first round's videos
-    sample = next(b for b in tech if b.activity_code == "P-SAMPLE")
+    sample = block(tech, "P-SAMPLE")
     assert sample.content["series"] == "samples" and sample.content["skills"] == ["listening"]
-    _, practice = day_blocks(p4(), week(4, 2))
-    assert practice[0].activity_code == "P-TEST"
-    # named full tests in the approved order (official, Cambridge 21-19, then the rest)
-    assert practice[0].content["series"] == "practice"
-    # about half the focus time (110 min after the word cards) in tests, the rest practice
-    # videos and input
-    assert practice[0].content["count"] == 1
-    assert codes(practice)[:2] == ["P-TEST", "P-VID"]
-    _, round2 = day_blocks(p4(), week(8, 2))
+    _, practice = day_blocks(ep(), week(0, 2))
+    assert codes(practice)[:3] == ["P-TEST", "P-VID", "P-REV"]
+    assert practice[0].content == {"kind": "tests", "skills": ["listening"],
+                                   "series": "practice", "count": 2}
+    assert block(practice, "P-REV").content == {"kind": "review", "skill": "listening"}
+    _, round2 = day_blocks(ep(), week(4, 2))
     assert round2[0].content["series"] == "practice"
-    _, round2_tech = day_blocks(p4(), week(8))
+    _, round2_tech = day_blocks(ep(), week(4))
     assert "P-SAMPLE" not in codes(round2_tech)  # the samples are the first round's
-    # no spelling or phrases outside development weeks
-    assert "L-SPELL" not in codes(practice) and "S-PHRASE" not in codes(practice)
 
 
 def test_writing_week_task1_then_task2_then_a_test() -> None:
-    days = [day_blocks(p4(), week(6, i))[1] for i in (0, 1, 2, 3, 4, 5)]
+    days = [day_blocks(ep(), week(2, i))[1] for i in range(6)]
     assert days[0][0].content["skills"] == ["W1"]
-    assert days[1][0].activity_code == "W-T1" and days[1][0].content["count"] == 2
+    assert days[1][0].activity_code == "W-T1" and days[1][0].content["count"] == 3
     assert days[1][0].content["test"] is True  # on named questions (D-044)
     assert days[3][0].content["skills"] == ["W2"]
     assert days[4][0].activity_code == "W-T2"
     # the last day: a whole writing test in the lab, Task 1 then Task 2
     assert codes(days[5])[:2] == ["W-T1", "W-T2"]
     assert days[5][0].content["count"] == 1
+    assert all("W-STEP" not in codes(d) for d in days)  # writing in full this week
 
 
 def test_speaking_week() -> None:
-    _, first = day_blocks(p4(), week(7))
+    _, first = day_blocks(ep(), week(3))
     assert first[0].content["skills"] == ["S"]
-    _, later = day_blocks(p4(), week(7, 1))
+    _, later = day_blocks(ep(), week(3, 1))
     assert codes(later)[:2] == ["S-PRAC", "P-VID"]
     assert later[0].content == {"kind": "speaking", "parts": [1, 2, 3], "test": True}
+    assert "S-STEP" not in codes(later)
 
 
 def test_final_days_use_dalilk_mocks_and_the_official_test() -> None:
@@ -565,73 +667,36 @@ def test_final_days_use_dalilk_mocks_and_the_official_test() -> None:
 
 
 def test_six_hours_share_every_part() -> None:
-    six = p4(daily_minutes=360)
-    _, tech = day_blocks(six, week(4))
-    assert tech[0].activity_code == "T-VID" and tech[0].minutes == 135  # 60 % of 225
-    # practice right after the techniques: the official samples in the first round
-    sample = next(b for b in tech if b.activity_code == "P-SAMPLE")
+    six = ep(daily_minutes=360)
+    _, tech = day_blocks(six, week(0))
+    assert tech[0].activity_code == "T-VID" and tech[0].minutes == 200  # 60 % of 330
+    sample = block(tech, "P-SAMPLE")
     assert sample.content["count"] == 4 and sample.minutes == 32
     assert sum(b.minutes for b in tech) == 360
-    _, tests = day_blocks(six, week(4, 2))
-    assert tests[0].content["count"] == 3  # ~half of 240 min in 40-min tests
+    _, tests = day_blocks(six, week(0, 2))
+    assert tests[0].content["count"] == 4
     assert sum(b.minutes for b in tests) == 360
-    kind, final = day_blocks(six, EXAM12 - timedelta(days=3))
+    kind, final = day_blocks(six, EXAM8 - timedelta(days=3))
     assert kind == "final_mock"
-    assert codes(final)[:2] == ["MOCK", "MOCK-REV"]
+    assert codes(final) == ["MOCK", "MOCK-REV", "T-STRAT"]
     assert sum(b.minutes for b in final) == 360
-    _, short_final = day_blocks(p4(), EXAM12 - timedelta(days=3))
+    _, short_final = day_blocks(ep(), EXAM8 - timedelta(days=3))
     assert codes(short_final) == ["MOCK"]
 
 
-def test_spelling_only_in_development_weeks() -> None:
-    i = p4()
-    assert planner.spelling_weekdays(i) == frozenset({0, 2})
-    _, sunday = day_blocks(i, week(0, 1))
-    assert "L-SPELL" in codes(sunday)
-    spell = [b for b in sunday if b.activity_code == "L-SPELL"][0]
-    assert spell.minutes == planner.SPELL_MINUTES
-    assert "الأحد" in spell.reason and "التلات" in spell.reason
-    _, exam_sunday = day_blocks(i, week(4, 1))
-    assert "L-SPELL" not in codes(exam_sunday)
-
-
-def test_english_texts() -> None:
-    _, blocks = day_blocks(p4(lang="en"), week(4))
-    assert blocks[0].title == "Listening technique videos"
-    _, dev = day_blocks(p4(lang="en"), week(0, 2))
-    assert dev[0].title == "Listening hours"
-
-
-def test_content_totals_count_the_plan() -> None:
-    totals = planner.content_minutes(p4())
-    assert totals["days"] > 60
-    assert totals["podcast"] > 0 and totals["novel"] > 0 and totals["video"] > 0
-    assert totals["tests"] > 0 and totals["writing_t1"] > 0 and totals["writing_t2"] > 0
-    assert totals["full_tests"] == 3
-    assert totals["phrase_videos"] > 0
-
-
-def test_summary_has_week_plan_and_content(client: TestClient) -> None:
-    _setup(client)
-    client.put("/api/v1/settings", json={"exam_format": "paper"})
-    data = client.get("/api/v1/plan/summary", params={"today": date.today().isoformat()}).json()
-    assert data["exam_format"] == "paper"
-    assert data["week_plan"]["sequence"]
-    assert {"episodes", "novels", "videos", "video_hours", "tests", "writing_t1"} <= set(
-        data["content"])
-    day = client.get("/api/v1/plan/day", params={"date": date.today().isoformat()}).json()
-    assert any(t["content"] for t in day["tasks"])
-
-
-def test_long_days_are_capped_and_spill_into_input() -> None:
-    long = p4(daily_minutes=630)
-    _, tests_day = day_blocks(long, week(4, 2))
+def test_long_days_are_capped_and_spill_into_review_and_other_tests() -> None:
+    long = ep(daily_minutes=630)
+    _, tests_day = day_blocks(long, week(0, 2))
     assert tests_day[0].content["count"] == planner.MAX_TESTS
     assert sum(b.minutes for b in tests_day) == 630
-    assert "L-EXT" in codes(tests_day) and "R-EXT" in codes(tests_day)
-    _, tech = day_blocks(long, week(4))
+    # no podcast or novel in exam prep: the mistakes, then whole reading tests (D-051)
+    assert not {"L-EXT", "R-EXT"} & set(codes(tests_day))
+    extra = [b for b in tests_day if b.activity_code == "P-TEST" and b.skill == "reading"]
+    assert extra and extra[0].content["series"] == "practice"
+    assert block(tests_day, "P-REV").minutes >= planner.REV_MAX
+    _, tech = day_blocks(long, week(0))
     assert tech[0].minutes == planner.MAX_TECH_VIDEO
-    _, writing = day_blocks(long, week(6, 1))
+    _, writing = day_blocks(long, week(2, 1))
     assert writing[0].content["count"] == planner.MAX_WRITING_TASKS
     assert sum(b.minutes for b in writing) == 630
 
@@ -639,40 +704,39 @@ def test_long_days_are_capped_and_spill_into_input() -> None:
 def test_tests_are_never_cut_down() -> None:
     # a listening test needs 30 min, a reading test 60 (the exam's own time)
     for daily in (90, 120, 150, 180, 240, 360):
-        for n in range(28, 84):
-            kind, blocks = day_blocks(p4(daily_minutes=daily), SAT + timedelta(days=n))
+        for n in range(0, 56):
+            kind, blocks = day_blocks(ep(daily_minutes=daily), SAT + timedelta(days=n))
             for b in blocks:
                 if b.activity_code == "P-TEST" and b.skill in planner.REAL_TEST_MINUTES:
                     assert b.minutes >= planner.REAL_TEST_MINUTES[b.skill], (daily, n, b)
 
 
-def test_word_cards_every_study_day_from_the_focus_time() -> None:
-    for daily in (90, 120, 180, 360):
-        for n in range(0, 70, 5):
-            day = SAT + timedelta(days=n)
-            kind, blocks = day_blocks(p4(daily_minutes=daily), day)
-            if kind != "study":
-                continue
-            cards = [b for b in blocks if b.activity_code == "V-CARDS"]
-            assert len(cards) == 1 and cards[0].minutes == planner.CARDS_MINUTES, (daily, n)
-            assert cards[0].content == {"kind": "cards", "deck": "word"}
-            assert sum(b.minutes for b in blocks) == daily
-            # development keeps the ladder's writing time (v0.0.19), except in the writing week
-            i = p4(daily_minutes=daily)
-            dev = planner.dev_minutes(daily, planner.ladder_stage(i, day))
-            if planner.week_info(i, day)[0] != "W":
-                assert sum(b.minutes for b in blocks if b.activity_code == "W-STEP") == (
-                    dev["writing"])
-    # a one-hour day has no focus time: the cards come out of the novel
+def test_word_cards_every_study_day() -> None:
+    for make in (p4, ep):
+        for daily in (90, 120, 180, 360):
+            for n in range(0, 49, 5):
+                day = SAT + timedelta(days=n)
+                i = make(daily_minutes=daily)
+                kind, blocks = day_blocks(i, day)
+                if kind != "study":
+                    continue
+                cards = [b for b in blocks if b.activity_code == "V-CARDS"]
+                assert len(cards) == 1, (daily, n)
+                assert cards[0].content == {"kind": "cards", "deck": "word"}
+                assert sum(b.minutes for b in blocks) == daily
+                if make is ep and planner.week_info(i, day)[0] != "W":
+                    dev = planner.dev_minutes(daily, planner.ladder_stage(i, day))
+                    assert sum(b.minutes for b in blocks if b.activity_code == "W-STEP") == (
+                        dev["writing"])
     kind, blocks = day_blocks(p4(daily_minutes=60), SAT + timedelta(days=1))
     assert "V-CARDS" in codes(blocks) and sum(b.minutes for b in blocks) == 60
 
 
-def test_the_labs_ladder_from_day_one() -> None:
-    """v0.0.19 (owner, 2026-11-05/28, D-050): writing and speaking every day, a piece of the
-    exam on a ladder A → B → C, growing 5 → 10 → 15 minutes (choice "ب"), then the exam in
-    full in its own weeks."""
-    i = p4()  # 12 weeks: devL devL devR devR, then two exam rounds
+def test_the_labs_ladder_in_exam_prep() -> None:
+    """v0.0.19 (D-050), v0.0.20 (D-051): exam prep warms up writing and speaking every day on
+    a ladder A → B → C (its first, second and last third), 5 → 10 → 15 minutes; the exam in
+    full in its own weeks. Level-up has no exam-format warm-ups."""
+    i = ep(exam_date=EXAM12)  # 12 weeks of exam prep: A weeks 0-3, B 4-7, C 8-11
     def step(day, code):
         b = next((b for b in day_blocks(i, day)[1] if b.activity_code == code), None)
         return (b.content["step"], b.minutes) if b else None
@@ -680,30 +744,22 @@ def test_the_labs_ladder_from_day_one() -> None:
                                              "speaking": 10}
     assert planner.dev_minutes(180, "C") == {"listening": 15, "reading": 15, "writing": 15,
                                              "speaking": 15}
-    assert planner.dev_minutes(360, "C")["writing"] == 30
-    # stage A: the first two development weeks
     a = [step(week(w, k), "W-STEP") for w in (0, 1) for k in range(6)]
     assert {x[0] for x in a} == {"A-T1", "A-T2"} and {x[1] for x in a} == {5}
     assert {step(week(0, k), "S-STEP") for k in range(6)} == {("A-P1", 5)}
-    # stage B: Part 1 and a short Part 2 take turns, ten minutes each
-    b = {step(week(2, k), "S-STEP") for k in range(6)}
-    assert b == {("B-P1", 10), ("B-P2", 10)}
-    assert {step(week(3, k), "W-STEP")[0] for k in range(6)} == {"B-T1", "B-T2"}
-    # stage C: the exam weeks, Part 2 at its real time then Part 3
-    _, day = day_blocks(i, week(4, 2))
-    s = next(b for b in day if b.activity_code == "S-STEP")
+    assert {step(week(4, k), "S-STEP") for k in range(6)} == {("B-P1", 10), ("B-P2", 10)}
+    assert {step(week(5, k), "W-STEP")[0] for k in range(6)} == {"B-T1", "B-T2"}
+    _, day = day_blocks(i, week(8, 2))
+    s = block(day, "S-STEP")
     assert s.content == {"kind": "speaking", "step": "C-P23", "parts": [2, 3]}
     assert s.minutes == 15
-    # the writing week does writing in full, the speaking week speaking in full
-    w_week = next(w for w in range(4, 12) if planner.week_info(i, week(w, 2))[0] == "W")
-    s_week = next(w for w in range(4, 12) if planner.week_info(i, week(w, 2))[0] == "S")
-    assert step(week(w_week, 2), "W-STEP") is None and step(week(w_week, 2), "S-STEP")
-    assert step(week(s_week, 2), "S-STEP") is None
-    _, speak = day_blocks(i, week(s_week, 2))
-    prac = [b for b in speak if b.activity_code == "S-PRAC"][0]
-    assert prac.content == {"kind": "speaking", "parts": [1, 2, 3], "test": True}
-    # the day keeps its length
+    assert step(week(2, 2), "W-STEP") is None and step(week(2, 2), "S-STEP")
+    assert step(week(3, 2), "S-STEP") is None
     assert all(sum(b.minutes for b in day_blocks(i, week(w, 2))[1]) == 180 for w in range(12))
+    # level-up: no warm-ups, a writing and a speaking task at your level instead
+    _, up = day_blocks(p4(), week(0, 2))
+    assert not {"W-STEP", "S-STEP"} & set(codes(up))
+    assert {"W-LANG", "S-LANG"} <= set(codes(up))
 
 
 def test_nothing_repeats_by_accident_over_a_whole_plan() -> None:
@@ -711,7 +767,7 @@ def test_nothing_repeats_by_accident_over_a_whole_plan() -> None:
     no more "write 5 sentences about your day" or "record a minute about your day"."""
     for left in (10, 3, 0):
         i = p4(phrase_videos_left=left)
-        found = {"S-PHRASE": 0}
+        found = 0
         d = SAT
         while d < EXAM12:
             kind, blocks = day_blocks(i, d)
@@ -720,21 +776,135 @@ def test_nothing_repeats_by_accident_over_a_whole_plan() -> None:
                 if b.activity_code in ("W-STEP", "S-STEP"):
                     assert b.content and b.content["step"], d
                 if b.activity_code == "S-PHRASE":
-                    found["S-PHRASE"] += 1
+                    found += 1
             d += timedelta(days=1)
-        assert found["S-PHRASE"] == left
+        assert found == left
 
 
 def test_official_samples_on_short_and_long_technique_days() -> None:
-    # v0.0.14 (D-044): a 2-hour day still gets one sample after the videos
-    _, short = day_blocks(p4(daily_minutes=120), week(4))
-    sample = next(b for b in short if b.activity_code == "P-SAMPLE")
-    assert sample.content["count"] == 1 and short[0].activity_code == "T-VID"
-    _, reading = day_blocks(p4(daily_minutes=180), week(5))
-    sample = next(b for b in reading if b.activity_code == "P-SAMPLE")
-    assert sample.content == {"kind": "tests", "skills": ["reading"], "series": "samples",
-                              "count": 3, "minutes": 40}
+    # v0.0.14 (D-044): a 2-hour day still gets the samples after the videos
+    _, short = day_blocks(ep(daily_minutes=120), week(0))
+    sample = block(short, "P-SAMPLE")
+    assert sample.content["count"] == 4 and short[0].activity_code == "T-VID"
+    _, reading = day_blocks(ep(daily_minutes=180), week(1))
+    assert block(reading, "P-SAMPLE").content == {
+        "kind": "tests", "skills": ["reading"], "series": "samples", "count": 5,
+        "minutes": 65}
     for minutes in (120, 180, 360):
         for k in (0, 1):
-            _, blocks = day_blocks(p4(daily_minutes=minutes), week(4, k))
+            _, blocks = day_blocks(ep(daily_minutes=minutes), week(0, k))
             assert sum(b.minutes for b in blocks) == minutes
+
+
+# ---------------------------------------------------------------- texts and totals
+
+
+def test_english_texts() -> None:
+    _, blocks = day_blocks(ep(lang="en"), week(0))
+    assert blocks[0].title == "Listening technique videos"
+    _, up = day_blocks(p4(lang="en"), week(0, 2))
+    assert up[0].title == "Podcast in four stages"
+    assert block(up, "W-LANG").title == "Writing: a paragraph (comparison)"
+    _, story = day_blocks(p4(lang="en"), week(0, 1))
+    assert block(story, "R-STORY").title == "Reading: a story at your level"
+    _, check = day_blocks(p4(lang="en"), week(3))
+    assert block(check, "CHECK").title == "Checkpoint"
+
+
+def test_content_totals_count_the_plan() -> None:
+    totals = planner.content_minutes(p4())
+    assert totals["days"] > 60
+    assert totals["levelup_days"] > 0 and totals["examprep_days"] > 0
+    assert totals["podcast"] > 0 and totals["novel"] > 0 and totals["story"] > 0
+    assert totals["checkpoints"] == 2  # weeks 3 and 6 of level-up
+    assert totals["video"] > 0 and totals["tests"] > 0
+    assert totals["writing_t1"] > 0 and totals["writing_t2"] > 0
+    assert totals["full_tests"] == 3
+    assert totals["phrase_videos"] > 0
+
+
+def test_summary_has_week_plan_and_content(client: TestClient) -> None:
+    _setup(client)
+    client.put("/api/v1/settings", json={"exam_format": "paper"})
+    today = date.today()
+    data = client.get("/api/v1/plan/summary", params={"today": today.isoformat()}).json()
+    assert data["exam_format"] == "paper"
+    assert data["week_plan"]["notes"] == ["open_levelup"]  # no exam date: level-up stays open
+    assert {"episodes", "novels", "stories", "checkpoints", "videos", "video_hours", "tests",
+            "writing_t1"} <= set(data["content"])
+    day = client.get("/api/v1/plan/day", params={"date": today.isoformat()}).json()
+    assert any(t["content"] for t in day["tasks"])
+    exam = (today + timedelta(days=120)).isoformat()
+    client.put("/api/v1/profile", json={**VALID_PROFILE, "exam_date": exam})
+    data = client.get("/api/v1/plan/summary", params={"today": today.isoformat()}).json()
+    assert data["week_plan"]["sequence"][:4] == [
+        "listening:1", "reading:1", "writing:1", "speaking:1"]
+    assert data["week_plan"]["prep_start"] > today.isoformat()
+    assert data["week_plan"]["current"] is None
+
+
+def test_phase_from_the_gate_and_the_learners_choice(client: TestClient) -> None:
+    _setup(client)  # self-estimates 6.0/6.5/5.5/5.5 -> 6.0 overall, target 7.5
+    today = date.today().isoformat()
+    status = client.get("/api/v1/phase", params={"today": today}).json()
+    assert status["phase"] == "levelup" and status["derived"] is True
+    assert status["gate"]["source"] == "self" and status["gate"]["level"] == 6.0
+    assert status["ready"] is False and status["can_start_prep"] is False
+    assert status["decision_due"] is False and status["prep_deadline"] is None
+    # Dalilk's 13English: the gate reads its approximate score
+    r = client.post("/api/v1/placements", json={
+        "test": "dalilk_13english", "level_label": "Upper Intermediate", "approx_band": 7.0,
+        "taken_on": today})
+    assert r.status_code == 201
+    client.post("/api/v1/placements", json={
+        "test": "dalilk_3min", "level_label": "B2", "taken_on": today})
+    status = client.get("/api/v1/phase", params={"today": today}).json()
+    assert status["gate"]["source"] == "dalilk" and status["gate"]["level"] == 7.0
+    assert status["gate"]["speaking_label"] == "B2"
+    assert status["ready"] is True
+    # old installs follow the gate until a phase is chosen
+    assert status["phase"] == "examprep" and status["derived"] is True
+    chosen = client.post("/api/v1/phase", json={"phase": "levelup", "today": today}).json()
+    assert chosen["phase"] == "levelup" and chosen["derived"] is False
+    assert chosen["can_start_prep"] is True
+    assert chosen["next_checkpoint"] > today and chosen["checkpoint_today"] is False
+    day = client.get("/api/v1/plan/day", params={"date": today}).json()
+    assert not EXAM_ONLY & {t["activity_code"] for t in day["tasks"]}
+    prep = client.post("/api/v1/phase", json={"phase": "examprep", "today": today}).json()
+    assert prep["phase"] == "examprep" and prep["since"] == today
+    bad = client.post("/api/v1/phase", json={"phase": "later", "today": today})
+    assert bad.status_code == 422
+
+
+def test_checkpoint_day_says_the_following_one(client: TestClient) -> None:
+    _setup(client)
+    # Monday to Friday from a Monday three weeks back: today is a checkpoint
+    today = date(2026, 12, 21)
+    client.put("/api/v1/settings", json={"study_weekdays": [1, 2, 3, 4, 5], "phase": "levelup",
+                                         "phase_start": "2026-11-30"})
+    status = client.get("/api/v1/phase", params={"today": today.isoformat()}).json()
+    assert status["checkpoint_today"] is True
+    assert status["next_checkpoint"] == "2027-01-11"
+    day = client.get("/api/v1/plan/day", params={"date": today.isoformat(),
+                                                 "today": today.isoformat()}).json()
+    assert day["tasks"][0]["activity_code"] == "CHECK"
+
+
+def test_the_detailed_assessment_beats_the_quick_test(client: TestClient) -> None:
+    _setup(client)
+    today = date.today().isoformat()
+    client.post("/api/v1/placements", json={
+        "test": "dalilk_13english", "level_label": "Intermediate", "approx_band": 5.5,
+        "taken_on": today})
+    r = client.post("/api/v1/skill-levels", json={"entries": [
+        {"skill": "listening", "band": 7.0, "source_type": "practice_site",
+         "source_note": "IELTS Mock Test 2026 January - Listening 1"},
+        {"skill": "reading", "band": 7.0, "source_type": "practice_site",
+         "source_note": "IELTS Mock Test 2025 September - Reading 1"},
+        {"skill": "writing", "band": 7.0, "source_type": "ai_tutor", "source_note": "Task 2"},
+        {"skill": "speaking", "band": 7.0, "source_type": "ai_tutor", "source_note": "Parts 1-3"},
+    ]})
+    assert r.status_code == 200
+    gate = client.get("/api/v1/phase", params={"today": today}).json()["gate"]
+    assert gate["source"] == "detailed" and gate["level"] == 7.0 and gate["detailed"] is True
+    assert gate["bands"] == dict.fromkeys(SKILLS, 7.0)

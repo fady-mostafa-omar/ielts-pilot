@@ -4,8 +4,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { Confetti, Donut, Hourglass, LevelChart, SkillBar, WeekBars, type DayBar } from "../charts";
-import { useI18n } from "../i18n";
-import { JourneyMap } from "./Journey";
+import { useI18n, type T } from "../i18n";
+import {
+  ExamConflict,
+  GapCard,
+  PART_COLOR,
+  PhaseJourney,
+  conflictAhead,
+  minutesByPart,
+  phaseWeek,
+  usePhaseStatus,
+} from "./Phase";
 import { Icon, type IconName, SKILL_STYLE, SkillBadge } from "../icons";
 import {
   CATEGORY_COLOR,
@@ -16,7 +25,6 @@ import {
   dayKey,
   daysUntil,
   formatHM,
-  hoursLabel,
   minutesOf,
   overallHistory,
   startOfDay,
@@ -30,6 +38,7 @@ import {
   type Achievements,
   type DayPlan,
   type PlanSummary,
+  type PlanTask,
   type Levels,
   type Placement,
   type Profile,
@@ -68,12 +77,17 @@ export function HomeScreen(props: {
   onOpenSettings: (tab?: "levels") => void;
   onContinue: () => void;
   onOpenPlan: (restart?: boolean) => void;
+  onOpenPlacement: () => void; // v0.0.20 (D-051)
+  onDetailed: () => void;
+  onOpenProfile: () => void;
 }) {
   const { t, lang, formatBand, formatDate, formatShortDate, formatHours, formatDays } = useI18n();
   const { profile, levels } = props;
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [phaseRefresh, setPhaseRefresh] = useState(0);
+  const { status } = usePhaseStatus(phaseRefresh);
 
   const weekStart = useMemo(() => startOfWeek(new Date()), []);
 
@@ -110,6 +124,13 @@ export function HomeScreen(props: {
     ? { phase: data.summary.phase, total: data.summary.daily_minutes, minutes: data.summary.split }
     : fallbackSplit;
   const todayTasks = data?.today && !data.today.preview ? data.today.tasks : [];
+  const levelup = (status?.phase ?? split.phase) === "levelup";
+  const plannedToday = todayTasks.reduce((a, x) => a + x.planned_minutes, 0);
+  const startPrep = async () => {
+    await api.setPhase("examprep", todayIso());
+    setPhaseRefresh((n) => n + 1);
+    await load();
+  };
   const upNext = nextTask(todayTasks);
   const tasksDone = todayTasks.filter((x) => x.status === "done").length;
   const outcome = dayOutcome(todayTasks);
@@ -225,7 +246,14 @@ export function HomeScreen(props: {
         <section className="hero hero-home">
           <div className="hero-main">
             <span className="hero-kicker">
-              <Icon name="route" color="#F5C542" /> {t("hero_kicker")}
+              <Icon name={levelup ? "trend" : "target"} color="#F5C542" />{" "}
+              {status
+                ? status.phase === "levelup"
+                  ? t("ph_kicker_levelup", { n: phaseWeek(status.since) })
+                  : t("ph_kicker_examprep", {
+                      n: (data.summary?.week_plan.current ?? 0) + 1,
+                    })
+                : t("hero_kicker")}
               {(data.summary?.streak_days ?? 0) > 0 && (
                 <span className="streak">
                   <Icon name="flame" size={16} color="#FDBA74" />
@@ -235,10 +263,13 @@ export function HomeScreen(props: {
             </span>
             {upNext ? (
               <>
-                <h2 className="hero-title">{upNext.title}</h2>
+                <h2 className="hero-title">{levelup ? heroToday(todayTasks, t) ?? upNext.title : upNext.title}</h2>
                 <p className="hero-sub">
-                  {t(`cat_${upNext.category}`)} · <bdi dir="ltr">{formatHM(upNext.planned_minutes)}</bdi>{" "}
-                  · {t("plan_tasks_done", { n: tasksDone, total: todayTasks.length })}
+                  {tasksDone > 0
+                    ? t("plan_tasks_done", { n: tasksDone, total: todayTasks.length })
+                    : t("ph_hero_sub", { n: todayTasks.length })}{" "}
+                  · <bdi dir="ltr">{formatHM(plannedToday)}</bdi>
+                  {levelup && ` · ${t("ph_hero_no_exam")}`}
                 </p>
               </>
             ) : todayTasks.length > 0 ? (
@@ -293,7 +324,123 @@ export function HomeScreen(props: {
         </section>
       )}
 
-      {data?.summary && <JourneyMap summary={data.summary} />}
+      {status && status.gate.level === null && (
+        <section className="card notice row wrap">
+          <Icon name="target" size={28} color="#12806A" />
+          <div className="stack-xs grow">
+            <h2>{t("ph_need_placement")}</h2>
+            <p className="muted">{t("ph_need_placement_body")}</p>
+          </div>
+          <button className="btn primary" onClick={props.onOpenPlacement}>
+            {t("ph_placement")}
+          </button>
+        </section>
+      )}
+
+      {status?.can_start_prep && (
+        <section className="ph-verdict go">
+          <Icon name="target" size={30} color="#F5C542" />
+          <div className="stack-xs grow">
+            <span className="ph-kicker">{t("ph_decision")}</span>
+            <h2>{t("ph_ready_title")}</h2>
+            <p>{t("ph_ready_body")}</p>
+          </div>
+          <div className="stack-xs">
+            <button className="btn ph-white" onClick={() => void startPrep()}>
+              {t("ph_start_prep")}
+            </button>
+            <button className="btn ph-ghost" onClick={props.onDetailed}>
+              {t("ph_detailed_first")}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {status && conflictAhead(status) && (
+        <ExamConflict
+          status={status}
+          onStartPrep={() => void startPrep()}
+          onPostpone={() => props.onOpenPlan(true)}
+          onLowerTarget={props.onOpenProfile}
+        />
+      )}
+
+      {data?.summary && status && (
+        <PhaseJourney status={status} variant="home" summary={data.summary} />
+      )}
+
+      {data && status && (
+        <section className="ph-grid">
+          <article className="card stack">
+            <div className="card-head">
+              <h2>{t("ph_today_plan")}</h2>
+              <span className="muted small">{t(`phase_${status.phase}`)}</span>
+            </div>
+            {todayTasks.length > 0 ? (
+              <ul className="ph-tasks">
+                {todayTasks.map((x) => (
+                  <li key={x.id} className={`ph-task task-${x.status}`}>
+                    <span className="ph-ti" style={{ background: SKILL_STYLE[x.skill].bg }}>
+                      <Icon
+                        name={x.status === "done" ? "check" : SKILL_STYLE[x.skill].icon}
+                        color={SKILL_STYLE[x.skill].color}
+                      />
+                    </span>
+                    <span className="grow stack-xs">
+                      <strong>{x.title}</strong>
+                      <span className="muted small">{taskSub(x, t)}</span>
+                    </span>
+                    <strong dir="ltr">{formatHM(x.planned_minutes)}</strong>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{t(`focus_kind_${data.today?.kind ?? "study"}_body`)}</p>
+            )}
+            <p className="ph-foot">{t(levelup ? "ph_today_note_levelup" : "ph_today_note_examprep")}</p>
+          </article>
+          <GapCard
+            status={status}
+            profile={profile}
+            title={levelup ? t("ph_gap_title") : t("ph_level_vs_target")}
+            sub={t(
+              status.gate.detailed
+                ? "ph_gap_sub_detailed"
+                : levelup
+                  ? "ph_gap_sub"
+                  : "ph_gap_sub_examprep",
+            )}
+          >
+            {todayTasks.length > 0 && (
+              <div className="row gap-lg ph-donut">
+                <Donut
+                  segments={Object.entries(minutesByPart(todayTasks))
+                    .filter(([, m]) => m > 0)
+                    .map(([k, m]) => ({
+                      value: m,
+                      color: PART_COLOR[k],
+                      label: `${t(`part_${k}` as "part_listening")} ${formatHM(m)}`,
+                    }))}
+                  center={formatHM(plannedToday)}
+                  sub={levelup ? t("ph_donut_levelup") : t("ph_donut_examprep")}
+                  label={t("home_split_label", { hours: formatHours(plannedToday) })}
+                />
+                <ul className="split-list grow">
+                  {Object.entries(minutesByPart(todayTasks))
+                    .filter(([, m]) => m > 0)
+                    .map(([k, m]) => (
+                      <li key={k}>
+                        <i className="swatch" style={{ background: PART_COLOR[k] }} />
+                        <span className="grow">{t(`part_${k}` as "part_listening")}</span>
+                        <span dir="ltr">{formatHM(m)}</span>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
+          </GapCard>
+        </section>
+      )}
 
       {data?.achievements && <AchievementStrip a={data.achievements} />}
 
@@ -442,9 +589,9 @@ export function HomeScreen(props: {
         </article>
       </section>
 
-      <section className="cards-3">
+      <section>
         {/* continue / start */}
-        <article className="card span-2 stack">
+        <article className="card stack">
           {lastOpened ? (
             <>
               <div className="row gap-md">
@@ -505,36 +652,6 @@ export function HomeScreen(props: {
           </div>
         </article>
 
-        {/* time split */}
-        <article className="card stack">
-          <h2>{t("home_split_title")}</h2>
-          <div className="row gap-lg">
-            <Donut
-              segments={SPLIT_ROWS.map((c) => ({
-                value: split.minutes[c],
-                color: CATEGORY_COLOR[c],
-                label: `${t(`cat_${c}`)} ${formatHM(split.minutes[c])}`,
-              }))}
-              center={hoursLabel(target)}
-              sub={
-                lang === "en" || (target % 60 === 0 && target >= 180 && target <= 600)
-                  ? t("hours_word")
-                  : t("hour_word")
-              }
-              label={t("home_split_label", { hours: formatHours(target) })}
-            />
-            <ul className="split-list grow">
-              {SPLIT_ROWS.map((c) => (
-                <li key={c}>
-                  <i className="swatch" style={{ background: CATEGORY_COLOR[c] }} />
-                  <span className="grow">{t(`cat_${c}`)}</span>
-                  <span dir="ltr">{formatHM(split.minutes[c])}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p className="info-strip">{t(`home_split_rule_${split.phase}`)}</p>
-        </article>
       </section>
 
       {/* skills */}
@@ -743,6 +860,12 @@ function AchievementStrip(props: { a: Achievements }) {
       value: String(a.episodes.dalilk_english),
       label: t("ach_ep_english"),
     },
+    {
+      icon: "headphones",
+      color: "#1D4ED8",
+      value: String(a.episodes.bbc_6min ?? 0),
+      label: t("ach_ep_bbc"), // v0.0.20 (D-051)
+    },
     { icon: "play", color: "#7C3AED", value: String(a.videos), label: t("ach_videos") },
     { icon: "book", color: "#0F766E", value: String(a.novels), label: t("ach_novels") },
     { icon: "target", color: "#B45309", value: String(a.tests), label: t("ach_tests") },
@@ -781,4 +904,38 @@ function AchievementStrip(props: { a: Achievements }) {
       </div>
     </section>
   );
+}
+
+/** v0.0.20 (D-051): «النهارده: 6 Minute English وقصة على قد مستواك» — the day's listening
+ *  and reading in a few words (level-up only). */
+function heroToday(tasks: PlanTask[], t: T): string | null {
+  const listen = tasks.find((x) => x.activity_code === "L-EXT");
+  const read = tasks.find((x) => x.activity_code === "R-EXT" || x.activity_code === "R-STORY");
+  if (!listen && !read) return null;
+  const a = listen ? (/BBC/.test(listen.title) ? "6 Minute English" : t("hero_podcast")) : null;
+  const b = read ? (read.activity_code === "R-STORY" ? t("hero_story") : t("hero_novel")) : null;
+  return t("ph_hero_today", { x: [a, b].filter(Boolean).join(t("list_and")) });
+}
+
+/** A short line under each of today's tasks. */
+function taskSub(task: PlanTask, t: T): string {
+  switch (task.activity_code) {
+    case "L-EXT":
+      return /BBC/.test(task.title) ? t("sub_bbc") : t("sub_podcast");
+    case "R-EXT":
+      return t("sub_novel");
+    case "R-STORY":
+      return t("sub_story");
+    case "V-CARDS":
+      return t("sub_cards");
+    case "W-LANG":
+    case "S-LANG":
+      return t("sub_lang");
+    case "CHECK":
+      return t("sub_check");
+    case "T-VID":
+      return task.category === "exam" ? t(`cat_${task.category}`) : t("sub_dev_video");
+    default:
+      return t(`cat_${task.category}`);
+  }
 }

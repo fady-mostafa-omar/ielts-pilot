@@ -1,6 +1,6 @@
-// v0.0.19 (owner, 2026-11-05/28, D-050): the writing and speaking labs from the first day, on a
-// ladder — A (first half of the development weeks), B (second half), C (the exam weeks) —
-// each step a real piece of the exam, until the exam in full at its real time. The planner
+// v0.0.19 (owner, 2026-11-05/28, D-050): the writing and speaking warm-ups on a ladder, each
+// step a real piece of the exam, until the exam in full at its real time. v0.0.20 (D-051):
+// the ladder runs inside exam prep — A its first third, B the second, C the last. The planner
 // picks the step (W-STEP / S-STEP); this file says what each step asks for.
 
 export type Stage = "A" | "B" | "C";
@@ -118,11 +118,4 @@ export function writingStep(id: string | null | undefined): WritingStep | null {
 
 export function speakingStep(id: string | null | undefined): SpeakingStep | null {
   return id && id in SPEAKING_STEPS ? SPEAKING_STEPS[id as SpeakingStepId] : null;
-}
-
-/** The ladder's stage today from the plan's weeks: A, B in the development weeks, C after. */
-export function stageOf(sequence: string[], current: number): Stage {
-  const dev = sequence.filter((w) => w.startsWith("dev")).length;
-  if (current >= dev) return "C";
-  return current < Math.ceil(dev / 2) ? "A" : "B";
 }

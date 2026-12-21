@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A made-up sample in the shape of BBC's 6 Minute English RSS (http audio, the episode page
+     in the description); not BBC content. -->
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:ppg="http://bbc.co.uk/2009/01/ppgRss" version="2.0">
+  <channel>
+    <title>6 Minute English</title>
+    <link>http://www.bbc.co.uk/programmes/p02pc9tn</link>
+    <item>
+      <title>Sample topic two</title>
+      <description>Two presenters talk about a topic. Watch this podcast here (and find a free worksheet): https://www.bbc.co.uk/learningenglish/english/features/6-minute-english_2026/ep-261119Let us know what you think.</description>
+      <pubDate>Thu, 19 Nov 2026 08:00:00 +0000</pubDate>
+      <itunes:duration>372</itunes:duration>
+      <enclosure url="http://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download-rss-low/proto/http/vpid/p0sample2.mp3" length="3000000" type="audio/mpeg"/>
+      <guid isPermaLink="false">urn:bbc:podcast:p0sample2</guid>
+      <link>http://www.bbc.co.uk/programmes/p0sample2</link>
+    </item>
+    <item>
+      <title>Sample topic one</title>
+      <description>Find a full transcript, worksheet and interactive quiz for this episode at: https://www.bbc.co.uk/learningenglish/english/features/6-minute-english_2026/ep-261112 Check out more.</description>
+      <pubDate>Thu, 12 Nov 2026 08:00:00 +0000</pubDate>
+      <itunes:duration>371</itunes:duration>
+      <enclosure url="http://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download-rss-low/proto/http/vpid/p0sample1.mp3" length="3000000" type="audio/mpeg"/>
+      <ppg:enclosureSecure url="https://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download-rss-low/proto/https/vpid/p0sample1.mp3" length="3000000" type="audio/mpeg"/>
+      <guid isPermaLink="false">urn:bbc:podcast:p0sample1</guid>
+      <link>http://www.bbc.co.uk/programmes/p0sample1</link>
+    </item>
+    <item>
+      <title>Not BBC audio</title>
+      <description>An http address on another site stays out.</description>
+      <enclosure url="http://example.com/a.mp3" length="1" type="audio/mpeg"/>
+      <guid isPermaLink="false">urn:other</guid>
+    </item>
+  </channel>
+</rss>

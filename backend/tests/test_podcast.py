@@ -161,7 +161,7 @@ def test_feeds_are_separate(client: TestClient) -> None:
 def test_achievements_count_what_was_done(client: TestClient) -> None:
     empty = client.get("/api/v1/stats/achievements").json()
     assert empty == {
-        "episodes": {"dalilk_ielts": 0, "dalilk_english": 0},
+        "episodes": {"dalilk_ielts": 0, "dalilk_english": 0, "bbc_6min": 0},
         "episodes_total": 0,
         "tasks_done": 0,
         "tasks_skipped": 0,
@@ -185,7 +185,40 @@ def test_achievements_count_what_was_done(client: TestClient) -> None:
     client.post("/api/v1/sessions/manual",
                 json={"skill": "listening", "started_at": start.isoformat(), "minutes": 30})
     stats = client.get("/api/v1/stats/achievements").json()
-    assert stats["episodes"] == {"dalilk_ielts": 1, "dalilk_english": 1}
+    assert stats["episodes"] == {"dalilk_ielts": 1, "dalilk_english": 1, "bbc_6min": 0}
     assert stats["episodes_total"] == 2
     assert stats["hours"] == 0.5 and stats["hours_self_logged"] == 0.5
     assert stats["study_days"] == 1
+
+
+BBC = (Path(__file__).parent / "fixtures" / "bbc_6min_sample.rss").read_text(encoding="utf-8")
+
+
+def test_parse_bbc_feed() -> None:
+    """v0.0.20 (D-051): BBC's audio moves to https; the episode page is the transcript."""
+    episodes = {e.guid: e for e in parse_feed(BBC)}
+    assert set(episodes) == {"urn:bbc:podcast:p0sample2", "urn:bbc:podcast:p0sample1"}
+    two = episodes["urn:bbc:podcast:p0sample2"]
+    assert two.audio_url.startswith("https://open.live.bbc.co.uk/")
+    assert "/proto/https/" in two.audio_url and "/proto/http/" not in two.audio_url
+    assert two.page_url == ("https://www.bbc.co.uk/learningenglish/english/features/"
+                            "6-minute-english_2026/ep-261119")
+    assert two.number is None and two.transcript_id is None and two.duration_seconds == 372
+    one = episodes["urn:bbc:podcast:p0sample1"]
+    assert one.audio_url.endswith("/proto/https/vpid/p0sample1.mp3")  # the feed's https copy
+    assert one.page_url and one.page_url.endswith("/ep-261112")
+
+
+def test_bbc_feed_newest_first(client: TestClient) -> None:
+    res = client.post("/api/v1/podcasts/bbc_6min/import", json={"xml": BBC})
+    assert res.status_code == 200 and res.json()["total"] == 2
+    feed = client.get("/api/v1/podcasts/bbc_6min").json()
+    assert [e["title"] for e in feed["episodes"]] == ["Sample topic two", "Sample topic one"]
+    first = client.get("/api/v1/podcasts/bbc_6min/next").json()
+    assert first["title"] == "Sample topic two"
+    assert first["page_url"].endswith("/ep-261119")
+    assert first["transcript_url"] == first["page_url"]  # shown in the study panel
+    client.patch(f"/api/v1/podcasts/episodes/{first['id']}", json={"listened": True})
+    assert client.get("/api/v1/podcasts/bbc_6min/next").json()["title"] == "Sample topic one"
+    # the Dalilk feeds are not moved
+    assert client.get("/api/v1/podcasts/dalilk_ielts").json()["total"] == 0

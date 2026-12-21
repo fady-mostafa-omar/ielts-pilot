@@ -183,7 +183,7 @@ Index `(plan_date, status)`. Planner settings live in `app_settings`: `hours_per
 | Column | Type | Notes |
 |---|---|---|
 | id | INTEGER PK | |
-| feed | TEXT | `dalilk_ielts`, `dalilk_english` (CHECK, 0006); unique with `guid` |
+| feed | TEXT | `dalilk_ielts`, `dalilk_english` (CHECK, 0006), `bbc_6min` (0015); unique with `guid` |
 | guid | TEXT | the feed's item id |
 | number | INTEGER NULL | from "#N" in the title |
 | title | TEXT | |
@@ -222,7 +222,7 @@ Index `(feed, number)`. Re-importing the feed updates titles and links by `guid`
 | meta_json | TEXT NULL | 0012: a test's `part`, `qtype`, `answer_url`, `transcript_url`, `format` (`computer`/`paper`); tests' `grp` = `sample` / `full` / `task1` / `task2` for the official ones |
 | created_at, updated_at | DATETIME | |
 
-Index `(kind, sort)`. Synced at start from `content/catalog/items/*.csv` (facts only, D-036). `plan_tasks.content_json` holds what a task opens (CURRICULUM §4b), e.g. `{"kind": "videos", "groups": [...], "skills": ["L"], "minutes": 120}`; `app_settings.exam_format` = `computer` | `paper` (D-037).
+Index `(kind, sort)`. Synced at start from `content/catalog/items/*.csv` (facts only, D-036). `plan_tasks.content_json` holds what a task opens (CURRICULUM §4b), e.g. `{"kind": "videos", "groups": [...], "skills": ["L"], "minutes": 120}`; `app_settings.exam_format` = `computer` | `paper` (D-037). v0.0.20 (D-051): `app_settings.phase` = `levelup` | `examprep` (null: the gate decides), `phase_start` (the phase's first day), `know_exam_seen` (the one-time «اعرف امتحانك»); `plan_tasks.content_json` adds `{"kind": "story", "bucket": "b2", "source": "bc_story"}`, `{"kind": "checkpoint"}`, `{"kind": "review", "skill": "listening"}` and level-up's `{"kind": "writing", "phase": "levelup", "genre": "opinion", "words": [80, 100]}` / `{"kind": "speaking", "phase": "levelup", "topic": "you", "seconds": 45}`.
 
 ### cards (0009)
 | Column | Type | Notes |
@@ -264,7 +264,7 @@ Index `(kind, due)`. Read on the owner's computer from Dalilk's two pages (D-041
 | test_key | TEXT NULL | 0012: the named question (a test's key), e.g. `eng:cambridge-ielts-21-academic-writing-test-1` |
 | model_answer | TEXT | 0013: the tutor's model answer (MINE / BETTER / WHY parts, then FULL ANSWER), editable (D-048) |
 | pdf_file | VARCHAR(200) NULL | 0013: the PDF's file name in `Documents/IELTS Band Up/إجاباتي/` (a name only, no folders) |
-| step | VARCHAR(10) NULL | 0014: the warm-up step (`A-T2`, `B-T1`, `C-T2`…); its marks are approximate and never a level (D-050) |
+| step | VARCHAR(10) NULL | 0014: the warm-up step (`A-T2`, `B-T1`, `C-T2`…); 0.0.20: a level-up paragraph `L-<genre>` (D-051); its marks are approximate and never a level (D-050) |
 | plan_task_id | INTEGER FK NULL | `ON DELETE SET NULL` |
 | submitted_at, created_at, updated_at | DATETIME | |
 
@@ -285,7 +285,7 @@ Index `(kind, due)`. Read on the owner's computer from Dalilk's two pages (D-041
 | model_answer | TEXT | 0013: the tutor's model answer (D-048) |
 | model_recording | VARCHAR(100) NULL | 0013: the learner reading the model answer aloud (`model-….webm` in `recordings\`); deleted with the attempt |
 | pdf_file | VARCHAR(200) NULL | 0013: as in writing; the WAV copies of both recordings sit beside the PDF |
-| step | VARCHAR(10) NULL | 0014: the warm-up step (`A-P1`, `B-P1`, `B-P2`, `C-P23`); as in writing |
+| step | VARCHAR(10) NULL | 0014: the warm-up step (`A-P1`, `B-P1`, `B-P2`, `C-P23`); 0.0.20: a level-up answer `L-<topic>`; as in writing |
 | plan_task_id | INTEGER FK NULL | `ON DELETE SET NULL` |
 | created_at, updated_at | DATETIME | |
 
@@ -403,6 +403,7 @@ Index `(created_at)`. Only a full test's band becomes a level entry: `official_p
 | 0012 | 0.0.14 | `skill_levels` rebuilt with the source `practice_site`; `content_items.meta_json`; `writing_attempts` / `speaking_attempts` get `test_key` (the named question); new `practice_results` |
 | 0013 | 0.0.17 | `writing_attempts` / `speaking_attempts` get `model_answer`, `pdf_file`; `speaking_attempts.model_recording` |
 | 0014 | 0.0.19 | `writing_attempts` / `speaking_attempts` get `step` (a warm-up on the ladder, D-050) |
+| 0015 | 0.0.20 | `podcast_episodes.feed` also allows `bbc_6min` (BBC's 6 Minute English, D-051); downgrade drops its episodes |
 
 - One Alembic revision per schema change; `alembic_version` holds the schema version.
 - The backend runs pending migrations at startup, immediately after an automatic `pre-migration` backup. A database whose revision this app does not know (made by a newer version) is never touched: the backend refuses to start, and the app offers to restore the newest backup this version can read (D-027).

@@ -5,7 +5,13 @@
 // as such and never change the levels.
 
 import type { SpeakingStep, WritingStep } from "./ladder";
-import type { ExplanationLang, MistakeInput, TutorSite } from "./types";
+import type {
+  ExplanationLang,
+  MistakeInput,
+  SpeakTopic,
+  TutorSite,
+  WriteGenre,
+} from "./types";
 
 export const TUTOR_SITES: Record<TutorSite, { name: string; url: string }> = {
   chatgpt: { name: "ChatGPT", url: "https://chatgpt.com/" },
@@ -88,7 +94,21 @@ function aboutMe(l: Learner, skill: string, stage: string | null): string[] {
 }
 
 const ONE_QUESTION =
-  "Send ONE question only — just the question itself: no title, no tips, no reminders, no list of questions. Send the next question only when I write \"next\".";
+  "Send ONE question only — just the question itself: no title, no tips, no reminders, no list of questions. Send the next question only when I write \"Next\".";
+
+/** v0.0.20 (owner, 2026-12-21): every tutor message says what the learner does next, and the
+ *  chat goes in one order: «Understood» → Ready → one question → the answer → the marking and
+ *  the model answer in one message. */
+const NEXT_RULE =
+  "End EVERY message you send me with one last line that starts with \"➜ Next:\" and says exactly what I should do now. Keep the order below; never skip a step or join two steps.";
+
+function opening(what: string, next: string): string[] {
+  return [
+    `Step 0 — now: reply with one short message only. Start with "Understood.", say in one sentence that ${what}, and end with the line "➜ Next: ${next}". Then wait.`,
+  ];
+}
+
+const REPLY_NEXT = "➜ Next: copy this whole reply into the app. Type Next for another question.";
 
 const MISTAKE_LINE = `WRONG: <my exact words> || RIGHT: <the corrected words> || WHY: <a short reason> || CODE: <one of ${ERROR_CODES.join(", ")}>`;
 
@@ -120,7 +140,7 @@ function scoreLines(all: string[], step: { marks: string[] } | null, task1: bool
 /** v0.0.19: the writing model answer follows the book's paragraph plans, sentence by sentence. */
 function writingModelRules(l: Learner): string[] {
   return [
-    "### MODEL ANSWER",
+    "## MODEL ANSWER",
     `Rewrite MY answer at about band ${l.target.toFixed(1)}. Keep my own ideas, examples, opinion and order; do not add new ideas. Go part by part (one or two of my sentences at a time), in this format:`,
     "[1]",
     "ROLE: <the job of this part in the paragraph plan: Background, Question, Opinion, Plan, Idea, Reason, Example, Result, Conclusion — or for Task 1: Paraphrase, Overview, Details, Comparison>",
@@ -135,7 +155,7 @@ function writingModelRules(l: Learner): string[] {
 /** v0.0.19 (owner, 2026-11-28): the speaking model answer in ROM — Response, Opinion, More. */
 function speakingModelRules(l: Learner, tenses: boolean, length: string): string[] {
   return [
-    "### MODEL ANSWER",
+    "## MODEL ANSWER",
     `Rewrite MY answer at about band ${l.target.toFixed(1)} using ROM, keeping my own ideas and examples. For each question:`,
     "Q: <the question>",
     "MINE: <what I said>",
@@ -168,24 +188,32 @@ export function writingSessionPrompt(
   step: WritingStep | null = null,
 ): string {
   const question = testTitle
-    ? `Step 1 — the question: I will send you the question myself, from "${testTitle}"${task === 1 ? ", with a screenshot of the chart, table, map or process" : ""}. Do not send a question; reply only "Ready" and wait.`
-    : `Step 1 — the question: send me a real IELTS Academic Writing Task ${task} question and wait. ${ONE_QUESTION}`;
+    ? `Step 1 — the question: when I write Ready, I will send you the question myself, from "${testTitle}"${task === 1 ? ", with a screenshot of the chart, table, map or process" : ""}. Do not send a question.`
+    : `Step 1 — the question: when I write Ready, send me a real IELTS Academic Writing Task ${task} question. ${ONE_QUESTION}`;
   return tidy([
     "You are my IELTS Writing examiner and coach for this whole chat. Work step by step and wait for me after each step.",
     ...aboutMe(l, "writing", step?.stage ?? null),
     language(l.explain),
+    NEXT_RULE,
+    "",
+    ...opening(
+      `we will practise IELTS Writing Task ${task}${step ? " one piece at a time" : ""}`,
+      testTitle ? "type Ready, then paste the question from the app." : "type Ready and I will send your question.",
+    ),
     "",
     question,
     !testTitle && task === 1
       ? "Describe the chart, table, map or process fully in text (give the numbers in a table), as I cannot see pictures here."
       : "",
     step ? step.ask : "",
+    'End it with "➜ Next: write your answer in the app, then paste it here."',
     "",
     step
       ? `Step 2 — my answer: wait for it. I write it on my computer in about ${step.minutes} minutes and paste it here.`
       : "Step 2 — my answer: wait for it. I write it on my computer with the exam's time limit and paste it here.",
     "",
-    `Step 3 — your reply: mark my answer exactly as an IELTS examiner would. ${OPINION_NOTE} Reply under these headings, written exactly like this and in this order:`,
+    `Step 3 — your reply: ONE message in two parts. Mark my answer exactly as an IELTS examiner would, then rewrite it. ${OPINION_NOTE} Use these headings, written exactly like this and in this order:`,
+    "## YOUR MARKING",
     "### SCORES",
     ...scoreLines(["task", "coherence", "lexical", "grammar"], step, task === 1),
     task === 2
@@ -195,8 +223,9 @@ export function writingSessionPrompt(
     `One line per mistake, the most important first, at most 12, exactly like this: ${MISTAKE_LINE}`,
     "If I copied words from the question instead of putting them in my own words, add it as a mistake with the code WR-COPY.",
     ...writingModelRules(l),
+    `End the message with: "${REPLY_NEXT}"`,
     "",
-    "Step 4 — then wait. When I write next, start again from Step 1, with the same headings every time.",
+    "Step 4 — then wait. When I write Next, start again from Step 1, with the same headings every time.",
   ]);
 }
 
@@ -228,15 +257,23 @@ export function speakingSessionPrompt(
     "You are my IELTS Speaking examiner and coach for this whole chat. Work step by step and wait for me after each step.",
     ...aboutMe(l, "speaking", step?.stage ?? null),
     language(l.explain),
+    NEXT_RULE,
+    "",
+    ...opening(
+      `we will practise IELTS Speaking Part ${part}`,
+      testTitle ? "type Ready, then paste the questions from the app." : "type Ready and I will send your question.",
+    ),
     "",
     testTitle
-      ? `Step 1 — the questions: I will send you the Part ${part} questions myself, from "${testTitle}", one at a time. Do not send questions; reply only "Ready" and wait.`
-      : `Step 1 — the question: ${step ? step.ask : `${ask}.`} ${ONE_QUESTION}`,
+      ? `Step 1 — the questions: when I write Ready, I will send you the Part ${part} questions myself, from "${testTitle}", one at a time. Do not send questions.`
+      : `Step 1 — the question: when I write Ready, ${step ? step.ask : `${ask}.`} ${ONE_QUESTION}`,
+    'End it with "➜ Next: record your answer in the app, then send me the audio file."',
     "I answer with ROM: R — a direct answer in a full sentence that reframes the question; O — my opinion or details; M — an example or an experience.",
     "",
     "Step 2 — my answer: I record it on my computer and send it to you as an audio file. If you cannot hear the file, I will type what I said.",
     "",
-    `Step 3 — your reply: mark my answer exactly as an IELTS examiner would. ${OPINION_NOTE} Reply under these headings, written exactly like this and in this order:`,
+    `Step 3 — your reply: ONE message in two parts. Mark my answer exactly as an IELTS examiner would, then rewrite it. ${OPINION_NOTE} Use these headings, written exactly like this and in this order:`,
+    "## YOUR MARKING",
     "### MY ANSWER",
     "Exactly what I said, word for word, without correcting it. If you could not hear the audio file, say so in one line and wait for me to type my answer.",
     "### SCORES",
@@ -246,8 +283,108 @@ export function speakingSessionPrompt(
     `One line per mistake, the most important first, at most 12, exactly like this: ${MISTAKE_LINE}`,
     "If an answer was too short or missed a part of ROM, add it as a mistake with the code SP-SHORT.",
     ...speakingModelRules(l, tenses, length),
+    `End the message with: "${REPLY_NEXT}"`,
     "",
-    "Step 4 — then wait. When I write next, ask the next question (one only), with the same headings every time.",
+    "Step 4 — then wait. When I write Next, ask the next question (one only), with the same headings every time.",
+  ]);
+}
+
+/* ---------- v0.0.20 (D-051): level-up — language at your level, not the exam ---------- */
+
+const GENRE_ASK: Record<WriteGenre, string> = {
+  opinion: "asks for my opinion on an everyday topic, with one reason and one example",
+  describe: "asks me to describe a place, a person or a thing I know",
+  compare: "asks me to compare two everyday things (for example two ways of doing something)",
+  story: "asks me to tell a short story about something that happened to me",
+};
+
+const GENRE_NAME: Record<WriteGenre, string> = {
+  opinion: "opinion", describe: "description", compare: "comparison", story: "short story",
+};
+
+const TOPIC_ASK: Record<SpeakTopic, string> = {
+  you: "me and my everyday life",
+  place: "a place I know (my home, my town, a place I like)",
+  person: "a person I know",
+  work: "my work or my studies",
+  travel: "travel and trips",
+  memory: "a memory from my past",
+  hobbies: "my hobbies and free time",
+  food: "food and eating",
+};
+
+/** Level-up writing: one paragraph at my level, no time limit, practice marks only. */
+export function languageWritingPrompt(genre: WriteGenre, words: [number, number], l: Learner): string {
+  const [a, b] = words;
+  return tidy([
+    "You are my English writing teacher for this whole chat. This is language practice at my level, not the IELTS exam yet. Work step by step and wait for me after each step.",
+    ...aboutMe(l, "writing", null),
+    language(l.explain),
+    NEXT_RULE,
+    "",
+    ...opening(
+      `today I will write one ${GENRE_NAME[genre]} paragraph (${a}–${b} words) and that there is no time limit`,
+      "type Ready and I will send your question.",
+    ),
+    "",
+    `Step 1 — the question: when I write Ready, send me ONE simple, general question that ${GENRE_ASK[genre]} — something anyone can answer from their own life, at my level. ${ONE_QUESTION}`,
+    'End it with "➜ Next: write your paragraph in the app, then paste it here."',
+    "",
+    `Step 2 — my paragraph: wait for it. I write it on my computer (${a}–${b} words, no time limit) and paste it here.`,
+    "",
+    "Step 3 — your reply: ONE message in two parts, under these headings, written exactly like this and in this order:",
+    "## YOUR MARKING",
+    "### SCORES",
+    "LR: <band>",
+    "GRA: <band>",
+    "OVERALL: <band>",
+    "(practice only: approximate half bands for my vocabulary and grammar, not an IELTS score)",
+    "### MISTAKES",
+    `One line per mistake, the most important first, at most 10, exactly like this: ${MISTAKE_LINE}`,
+    ...writingModelRules(l),
+    `Keep the model answer one paragraph of about ${b} words.`,
+    `End the message with: "${REPLY_NEXT}"`,
+    "",
+    "Step 4 — then wait. When I write Next, send another question of the same kind (one only), with the same headings every time.",
+  ]);
+}
+
+/** Level-up speaking: one question about my life, a short answer, practice marks only. */
+export function languageSpeakingPrompt(topic: SpeakTopic, seconds: number, l: Learner): string {
+  return tidy([
+    "You are my English speaking teacher for this whole chat. This is language practice at my level, not the IELTS exam yet. Work step by step and wait for me after each step.",
+    ...aboutMe(l, "speaking", null),
+    language(l.explain),
+    NEXT_RULE,
+    "",
+    ...opening(
+      `today I will answer one question about ${TOPIC_ASK[topic]} for about ${seconds} seconds, with no exam timing`,
+      "type Ready and I will send your question.",
+    ),
+    "",
+    `Step 1 — the question: when I write Ready, ask me ONE simple question about ${TOPIC_ASK[topic]}, at my level. ${ONE_QUESTION}`,
+    'End it with "➜ Next: record your answer in the app, then send me the audio file."',
+    "I answer with ROM: R — a direct answer in a full sentence that reframes the question; O — my opinion or details; M — an example or an experience.",
+    "",
+    "Step 2 — my answer: I record it on my computer and send it to you as an audio file. If you cannot hear the file, I will type what I said.",
+    "",
+    "Step 3 — your reply: ONE message in two parts, under these headings, written exactly like this and in this order:",
+    "## YOUR MARKING",
+    "### MY ANSWER",
+    "Exactly what I said, word for word, without correcting it. If you could not hear the audio file, say so in one line and wait for me to type my answer.",
+    "### SCORES",
+    "FC: <band>",
+    "LR: <band>",
+    "GRA: <band>",
+    'P: <band — only if you really heard my voice; otherwise write "not assessed">',
+    "OVERALL: <band>",
+    "(practice only: approximate half bands, not an IELTS score)",
+    "### MISTAKES",
+    `One line per mistake, the most important first, at most 10, exactly like this: ${MISTAKE_LINE}`,
+    ...speakingModelRules(l, false, `about ${seconds} seconds`),
+    `End the message with: "${REPLY_NEXT}"`,
+    "",
+    "Step 4 — then wait. When I write Next, ask another question about the same topic (one only), with the same headings every time.",
   ]);
 }
 
@@ -320,6 +457,8 @@ export function splitTutorReply(reply: string): Partial<Record<ReplySection, str
   const parts: Partial<Record<ReplySection, string[]>> = {};
   let current: ReplySection | null = null;
   for (const raw of reply.split(/\r?\n/)) {
+    // v0.0.20: the "➜ Next:" line says what to do; it is not part of the reply
+    if (/^\s*(?:[*_>]+\s*)?(?:➜|→|->|=>)?\s*\**\s*next\s*\**\s*:/i.test(raw)) continue;
     const bare = raw
       .replace(/[#*_`:]/g, "")
       .replace(/\s+/g, " ")
@@ -329,6 +468,7 @@ export function splitTutorReply(reply: string): Partial<Record<ReplySection, str
     // "MODEL ANSWER (band 7.0)" or "SCORES — opinion only" count too
     const m = /^(MY ANSWER|SCORES?|MISTAKES|MODEL ANSWER)(?:\s*[(\-—–].{0,40})?$/.exec(bare);
     const heading = m ? HEADINGS[m[1]] : undefined;
+    if (/^YOUR MARKING(?:\s*[(\-—–].{0,40})?$/.test(bare)) continue; // the first part's frame
     if (heading) {
       current = heading;
       parts[heading] = [];

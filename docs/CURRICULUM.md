@@ -67,6 +67,20 @@ Sessions count toward a part by their skill: listening → listening; reading �
 
 Writing and speaking blocks in Track A (W-REV, S-FLU) count toward that skill. Grammar and vocabulary are support skills funded from Track A (§4 step 4).
 
+## 4c. Planner-12 — two phases (v0.0.20, D-051; `backend/app/planner.py`)
+
+Replaces §4b's development weeks. The phase is chosen after placement (or by the gate for old installs) and stored with its first day; days already started keep their tasks.
+
+**Level-up (رفع المستوى) — language only.** A day at 180 minutes: listening 65, reading 45, words 20 (15 cards + 5 phrases), writing 25, speaking 25 (60 % listening and reading, 60/40; the rest words, writing and speaking; with the detailed assessment the skills further from their target take more of each share).
+- Listening: Dalilk's podcast (`dalilk_english` under 5.0) and BBC's 6 Minute English take turns, day about, in the same four stages (BBC ~8 minutes a stage, two episodes in a slot). The first day starts with Dalilk's "how to listen" video, the second with "how to read"; the phrase videos (while any are left) and the spelling challenge (two fixed days) come out of the listening time.
+- Reading: a Dalilk novel at the level and a story by band take turns (band < 5.5: British Council Story zone, Linguapress intermediate; < 7: Story zone, Linguapress short stories; 7+: Paul Nation's mid-frequency readers, Linguapress advanced) — all opened on their own sites.
+- Writing: one paragraph from the tutor's general question; the type rotates opinion → description → comparison → story; 25–50 words under 5.0, 80–100 under 6.0, then 120–150. Speaking: one question about the learner's life (rotating topics), about 15 / 45 / 60 seconds by level. Practice marks only.
+- A checkpoint (15 minutes, Dalilk's two quick tests) on the first study day of every third week.
+
+**Exam prep (التجهيز للامتحان).** From its first day: Dalilk's skill weeks (listening, reading, writing, speaking; round 1, then round 2 until the exam; under 4 weeks the days are shared). The writing and speaking warm-ups climb the ladder A → B → C over the first, second and last third; 10 minutes of word cards close the day. Time beyond the caps: the mistakes review (up to an hour), then whole tests of the other timed skills, then more review. Final days unchanged (§4a).
+
+**The gate.** `level ≥ target − 0.5`, on Dalilk's 13English estimate, or on the overall of the four bands of the detailed assessment when they are newer than the last 13English. With an exam date, the last five study weeks are exam prep by default; when level-up has not passed the gate by then, the learner chooses (start anyway, move the exam, lower the target).
+
 ## 4b. Planner-4/5/6 — Dalilk's 90-day method (v0.0.8, D-035; `planner-5` in v0.0.9, D-038; `planner-6` in v0.0.10, D-039; implemented in `backend/app/planner.py`)
 
 Supersedes the daily mix of §4a; the estimate (D-023), the final days (D-024 without the two-weekly mock) and the spelling days stay.

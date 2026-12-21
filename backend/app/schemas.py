@@ -204,6 +204,10 @@ class SettingsIO(BaseModel):
     exam_format: Literal["computer", "paper"] | None = None
     # D-042: where the copied tutor prompt is pasted
     tutor: Literal["chatgpt", "claude", "gemini"] | None = None
+    # v0.0.20 (D-051): the phase and since when; the one-time «know your exam» screen
+    phase: Literal["levelup", "examprep"] | None = None
+    phase_start: date | None = None
+    know_exam_seen: bool | None = None
 
     @field_validator("study_weekdays")
     @classmethod
@@ -429,6 +433,15 @@ class PlanTaskOut(BaseModel):
     completed_at: datetime | None
     done_minutes: float = 0.0
     content: dict | None = None
+
+
+class PhaseIn(BaseModel):
+    """v0.0.20 (D-051): move to a phase from a day (the learner's choice or the gate)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phase: Literal["levelup", "examprep"]
+    today: date
 
 
 class SkipIn(BaseModel):

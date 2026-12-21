@@ -100,23 +100,8 @@ export function counted(sessions: StudySession[]): StudySession[] {
 
 /* ---------- phase and daily split ---------- */
 
-export type Phase = "foundation" | "development" | "exam";
-
-export const DEVELOPMENT_SHARE: Record<Phase, number> = {
-  foundation: 0.75,
-  development: 0.6,
-  exam: 0.35,
-};
-
-export function phaseOf(profile: Profile, levels: Levels | null): Phase {
-  if (profile.exam_date && daysUntil(profile.exam_date) <= 28) return "exam";
-  const bands = SKILLS.map((s) => levels?.current[s]?.band);
-  if (bands.some((b) => b === undefined)) return "development";
-  const mean = (bands as number[]).reduce((a, b) => a + b, 0) / bands.length;
-  if (mean < 5.5) return "foundation";
-  if (mean < 6.5) return "development";
-  return "exam";
-}
+/** v0.0.20 (D-051): level-up until the gate opens exam prep. */
+export type Phase = "levelup" | "examprep";
 
 export interface DailySplit {
   phase: Phase;
@@ -124,19 +109,17 @@ export interface DailySplit {
   minutes: Record<Exclude<Category, "support">, number>;
 }
 
-export function dailySplit(profile: Profile, levels: Levels | null): DailySplit {
-  const phase = phaseOf(profile, levels);
+/** Before the plan answers: a level-up day (60 % listening and reading, 60/40). */
+export function dailySplit(profile: Profile, _levels: Levels | null): DailySplit {
   const total = profile.study_minutes_per_day;
-  const dev = total * DEVELOPMENT_SHARE[phase];
   const round5 = (n: number) => Math.round(n / 5) * 5;
-  const minutes = {
-    listening: round5((dev * 30) / 60),
-    reading: round5((dev * 20) / 60),
-    output: round5((dev * 10) / 60),
-    exam: 0,
+  const input = round5(total * 0.6);
+  const listening = round5(input * 0.6);
+  return {
+    phase: "levelup",
+    total,
+    minutes: { listening, reading: input - listening, output: total - input, exam: 0 },
   };
-  minutes.exam = Math.max(0, total - minutes.listening - minutes.reading - minutes.output);
-  return { phase, total, minutes };
 }
 
 /* ---------- overall band ---------- */

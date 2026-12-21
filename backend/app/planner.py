@@ -1,18 +1,23 @@
-"""Planner-4: hours-to-goal estimate and day-by-day plan (docs/CURRICULUM.md §4b, §4a).
+"""The planner: hours-to-goal estimate and day-by-day plan (docs/CURRICULUM.md §4b, §4a).
 
-Planner-4 (v0.0.8, D-035) follows Dalilk's 90-day method: a fixed development hour every
-day plus a focus block on one thing per week. The estimate and the final days are planner-2's.
+Planner-12 (v0.0.20, D-051) runs two phases that are never mixed:
+
+* Level-up (رفع المستوى): language only — 60 % listening and reading (Dalilk's podcast and
+  BBC's 6 Minute English day about; Dalilk's novels and a story at your band day about), the
+  rest word cards, a writing and a speaking task at your level. Every third week a checkpoint
+  (Dalilk's two quick tests again, ~15 min).
+* Exam prep (التجهيز للامتحان): Dalilk's order, one skill a week (techniques, practice,
+  tests), round 1 then round 2; the writing and speaking warm-ups on their ladder A → B → C
+  and 10 minutes of word cards from level-up, nothing else.
+
+The gate (D-051): exam prep opens when the overall level (Dalilk's 13English estimate, or the
+detailed assessment's bands) is within half a band of the target. With an exam date, the last
+MIN_PREP_WEEKS weeks are exam prep by default and the app asks the learner what to do.
 
 Pure functions over PlanInputs, so every rule is unit-tested and explainable:
 
-* Estimate (D-023): total gap in bands × hours per band (default 200, editable) gives the
-  hours needed; they are spread over the study days left before the goal date.
-* Countdown (D-024): goal date = exam − 4 days; exam −4, −3, −2 are full practice tests;
-  exam −1 is a light techniques review; a full practice test every second week before.
-* Daily split (D-019): the phase picks the development share; each development hour is
-  30 min listening + 20 reading + 10 writing/speaking. The exam share follows Dalilk's
-  30-day order — one skill per week (biggest gap first): a technique video on the first
-  study day of the week, practice on the others.
+* Estimate (D-023, D-043): total gap in bands × hours per band gives the hours needed.
+* Countdown (D-024): exam −4, −3, −2 are full practice tests; exam −1 a light review.
 """
 
 import hashlib
@@ -21,10 +26,9 @@ import math
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 
-GENERATOR = "planner-11"  # v0.0.19: the labs' ladder from day one (D-050)
+GENERATOR = "planner-12"  # v0.0.20: two phases, level-up then exam prep (D-051)
 SKILLS = ("listening", "reading", "writing", "speaking")
 HOURS_PER_BAND = 100  # owner, 2026-11-03: fixed, not edited, not learned (D-043)
-DEV_SHARE = {"foundation": 0.75, "development": 0.6, "exam": 0.35}
 FINAL_MOCK_OFFSETS = (4, 3, 2)  # days before the exam
 REVIEW_OFFSET = 1
 LAST_STUDY_OFFSET = 5
@@ -81,6 +85,12 @@ class PlanInputs:
     exam_format: str = "computer"  # D-037: computer | paper
     # v0.0.19: Dalilk's daily-phrase videos not seen before today; the task stops with them
     phrase_videos_left: int = 10
+    # v0.0.20 (D-051): the phase the learner is in, since when, the level the gate reads and
+    # whether it comes from the detailed assessment (a band per skill) or the quick tests
+    phase: str = "levelup"  # levelup | examprep
+    phase_start: date | None = None
+    gate_level: float | None = None
+    detailed: bool = False
 
     def key(self) -> dict:
         data = asdict(self)
@@ -330,7 +340,27 @@ TEXT = {
             "writing": "الكتابة",
             "speaking": "المحادثة",
         },
-        "phase": {"foundation": "التأسيس", "development": "التطوير", "exam": "الامتحان"},
+        # v0.0.20 (owner, 2026-12-21, D-051): two phases
+        "phase": {"levelup": "رفع المستوى", "examprep": "التجهيز للامتحان"},
+        "levelup.reason": "مرحلة رفع المستوى: لغة بس. 60% استماع وقراءة بيبنوا اللغة لكل المهارات، والباقي كلمات وكتابة ومحادثة.",
+        "LANG.reason": "مرحلة رفع المستوى: الكتابة والمحادثة على قد مستواك، من غير وقت امتحان.",
+        "L-BBC.title": "6 Minute English (BBC) بالمراحل الأربعة",
+        "L-BBC.do": "حلقات 6 Minute English بنفس المراحل الأربعة: اسمع من غير النص، اسمع مع النص، شادوينج، واقرا النص وافهم الكلمات. الحلقة حوالي 6 دقايق، فبتاخد أكتر من حلقة. النص والكلمات من صفحة الحلقة على موقع BBC.",
+        "R-STORY.title": "قراءة: قصة على قد مستواك",
+        "R-STORY.do": "قصة من مصدر على قد درجتك، بتتفتح من موقعها. اقراها، والكلمات الجديدة اكتبها في الملاحظات. المرة الجاية فصل من رواية دليلك.",
+        "W-LANG.title": "كتابة: فقرة {genre}",
+        "W-LANG.do": "سؤال واحد من المدرّس الذكي، وإنت تكتب فقرة {a}–{b} كلمة من غير وقت. المدرّس بيصحّح ويديك فقرة نموذجية.",
+        "S-LANG.title": "محادثة: {topic}",
+        "S-LANG.do": "سؤال واحد عن {topic} من المدرّس الذكي، وإجابتك حوالي {s} ثانية بطريقة ROM، من غير وقت امتحان.",
+        "genre": {"opinion": "رأي", "describe": "وصف", "compare": "مقارنة", "story": "قصة"},
+        "topic": {"you": "حياتك", "place": "مكان", "person": "شخص", "work": "الشغل أو الدراسة",
+                  "travel": "السفر", "memory": "ذكرى", "hobbies": "الهوايات", "food": "الأكل"},
+        "CHECK.title": "نقطة التحقق",
+        "CHECK.do": "اختبارين دليلك تاني (13English والمحادثة في 3 دقايق)، حوالي ربع ساعة. اكتب اللي الموقع طلّعهولك، والبرنامج يقولك تكمّل رفع المستوى ولا تبدأ التجهيز للامتحان.",
+        "CHECK.reason": "كل 3 أسابيع بنقيس مستواك عشان نعرف إمتى تبدأ التجهيز للامتحان.",
+        "CARDS2.reason": "من مرحلة رفع المستوى فاضل بس مراجعة الكروت، عشان الكلمات اللي حفظتها ما تتنسيش.",
+        "PREV.title": "مراجعة غلطاتك في {skill}",
+        "PREV.do": "ارجع لكل سؤال غلطت فيه النهارده وفي الأيام اللي فاتت: ليه غلطت؟ واكتب التركة اللي كانت هتحله في دفتر الغلطات. لو خلّصت، ارجع لفيديو التكنيك بتاع النوع اللي بتغلط فيه أكتر.",
         "weekday": {0: "الأحد", 1: "الاتنين", 2: "التلات", 3: "الأربع", 4: "الخميس",
                     5: "الجمعة", 6: "السبت"},
         "and": " و",
@@ -339,7 +369,7 @@ TEXT = {
         "L-SPELL.title": "تحدي الإملاء",
         "L-SPELL.do": "اسمع واكتب الكلمات بالحروف الصح — الأسماء والأرقام والتواريخ بتضيّع درجات "
         "في الاستماع لو اتكتبت غلط.",
-        "L-SPELL.reason": "الإملاء ليه يومين ثابتين في الأسبوع ({days}) في أسابيع التطوير.",
+        "L-SPELL.reason": "الإملاء ليه يومين ثابتين في الأسبوع ({days}) في مرحلة رفع المستوى.",
         "R-EXT.title": "قراءة رواية على مستواك",
         "R-EXT.do": "الرواية حوالي نص ساعة. لو الوقت خلص قبلها، بكرة بتكمّل نفس الرواية. الكلمات الجديدة اكتبها في الملاحظات.",
         "S-FLU.title": "محادثة بصوت عالي",
@@ -434,7 +464,29 @@ TEXT = {
             "writing": "Writing",
             "speaking": "Speaking",
         },
-        "phase": {"foundation": "Foundation", "development": "Development", "exam": "Exam"},
+        # v0.0.20 (owner, 2026-12-21, D-051): two phases
+        "phase": {"levelup": "Level-up", "examprep": "Exam prep"},
+        "levelup.reason": "Level-up: language only. 60 % listening and reading build the language for every skill; the rest is words, writing and speaking.",
+        "LANG.reason": "Level-up: writing and speaking at your level, without exam timing.",
+        "L-BBC.title": "6 Minute English (BBC) in four stages",
+        "L-BBC.do": "6 Minute English episodes in the same four stages: listen without the transcript, with it, shadowing, then read it and learn the words. An episode is about 6 minutes, so you take more than one. The transcript and words are on the episode's BBC page.",
+        "R-STORY.title": "Reading: a story at your level",
+        "R-STORY.do": "A story from a source at your band, opened on its own site. Read it and note new words. Next time: a chapter of a Dalilk novel.",
+        "W-LANG.title": "Writing: a paragraph ({genre})",
+        "W-LANG.do": "One question from the AI tutor; write a paragraph of {a}–{b} words, no time limit. The tutor marks it and gives you a model paragraph.",
+        "S-LANG.title": "Speaking: {topic}",
+        "S-LANG.do": "One question about {topic} from the AI tutor; answer for about {s} seconds using ROM, without exam timing.",
+        "genre": {"opinion": "opinion", "describe": "description", "compare": "comparison",
+                  "story": "story"},
+        "topic": {"you": "your life", "place": "a place", "person": "a person",
+                  "work": "work or study", "travel": "travel", "memory": "a memory",
+                  "hobbies": "hobbies", "food": "food"},
+        "CHECK.title": "Checkpoint",
+        "CHECK.do": "Dalilk's two tests again (13English and the 3-minute speaking test), about a quarter of an hour. Type what the site showed; the app tells you whether to keep levelling up or start exam prep.",
+        "CHECK.reason": "Every 3 weeks we measure your level to know when exam prep starts.",
+        "CARDS2.reason": "From level-up only the card reviews stay, so the words you learnt are not forgotten.",
+        "PREV.title": "Review your {skill} mistakes",
+        "PREV.do": "Go back to every question you got wrong today and on earlier days: why? Write the trick that would have solved it in the mistakes notebook. If you finish, go back to the technique video of the type you miss most.",
         "weekday": {0: "Sunday", 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
                     5: "Friday", 6: "Saturday"},
         "and": " and ",
@@ -443,7 +495,7 @@ TEXT = {
         "L-SPELL.title": "Spelling challenge",
         "L-SPELL.do": "Listen and write the words with the right spelling — names, numbers and "
         "dates cost Listening marks when misspelt.",
-        "L-SPELL.reason": "Spelling has two fixed days a week ({days}) in the development weeks.",
+        "L-SPELL.reason": "Spelling has two fixed days a week ({days}) in level-up.",
         "R-EXT.title": "Read a story at your level",
         "R-EXT.do": "A novel takes about half an hour. If time runs out first, tomorrow carries on with the same one. Note new words.",
         "S-FLU.title": "Speak out loud",
@@ -616,7 +668,79 @@ def _weekday_names(t: dict, weekdays: frozenset[int]) -> str:
     return t["and"].join(t["weekday"][w] for w in WEEK_ORDER if w in weekdays)
 
 
-# ------------------------------------------------------------------ weeks (planner-4)
+# ------------------------------------------------------------------ phases (planner-12)
+# v0.0.20 (owner, 2026-12-21, D-051): two phases, never mixed. Level-up (language only:
+# listening, reading, words, writing and speaking at your level) until the level is at the
+# target or half a band under it — the gate —, measured every 3 weeks with Dalilk's two
+# quick tests; then exam prep (techniques, question types, timed tests, the labs on their
+# ladder). With an exam date, exam prep needs at least MIN_PREP_WEEKS: from that week on the
+# plan shows exam prep and the app asks the learner what to do (start, postpone, lower).
+
+MIN_PREP_WEEKS = 5
+CHECK_EVERY_WEEKS = 3
+CHECK_MINUTES = 15
+GATE_MARGIN = 0.5
+INPUT_SHARE = 0.6  # level-up: listening and reading build the language for every skill
+
+
+def gate_ready(level: float | None, target: float) -> bool:
+    return level is not None and level >= target - GATE_MARGIN
+
+
+def prep_deadline(inputs: PlanInputs) -> date | None:
+    """The first day of the last MIN_PREP_WEEKS weeks before the exam (None: no exam date)."""
+    last = last_study_date(inputs)
+    if last is None:
+        return None
+    return week_start(last) - timedelta(weeks=MIN_PREP_WEEKS - 1)
+
+
+def prep_start(inputs: PlanInputs) -> date | None:
+    if inputs.phase == "examprep":
+        return inputs.phase_start or inputs.plan_start
+    return prep_deadline(inputs)
+
+
+def levelup_start(inputs: PlanInputs) -> date:
+    if inputs.phase == "levelup" and inputs.phase_start:
+        return inputs.phase_start
+    return inputs.plan_start
+
+
+def phase_on(inputs: PlanInputs, d: date) -> str:
+    ps = prep_start(inputs)
+    return "examprep" if ps is not None and d >= ps else "levelup"
+
+
+def levelup_index(inputs: PlanInputs, d: date) -> int:
+    """Study days of the level-up phase before d (0 on its first study day)."""
+    start = levelup_start(inputs)
+    if d < start:
+        return 0
+    return max(0, study_days(inputs, start, d) - 1)
+
+
+def is_checkpoint_day(inputs: PlanInputs, d: date) -> bool:
+    """The first study day of every third week of the level-up phase."""
+    if phase_on(inputs, d) != "levelup" or day_kind(inputs, d) != "study":
+        return False
+    start = levelup_start(inputs)
+    weeks = (week_start(d) - week_start(start)).days // 7
+    if weeks <= 0 or weeks % CHECK_EVERY_WEEKS:
+        return False
+    first = next(week_start(d) + timedelta(i) for i in range(7)
+                 if is_study_day(inputs, week_start(d) + timedelta(i)))
+    return d == first
+
+
+def next_checkpoint(inputs: PlanInputs) -> date | None:
+    for i in range(0, 7 * (CHECK_EVERY_WEEKS + 1)):
+        d = inputs.today + timedelta(days=i)
+        if phase_on(inputs, d) != "levelup":
+            return None
+        if is_checkpoint_day(inputs, d):
+            return d
+    return None
 
 
 def study_weeks(inputs: PlanInputs) -> int | None:
@@ -630,41 +754,29 @@ def study_weeks(inputs: PlanInputs) -> int | None:
     return (week_start(last) - start).days // 7 + 1
 
 
-def _dev_weeks(count: int) -> list[str]:
-    out: list[str] = []
-    while count > 0:
-        if count >= 4:
-            out += ["devL", "devL", "devR", "devR"]
-            count -= 4
-        elif count == 3:
-            out += ["devL", "devL", "devR"]
-            count = 0
-        elif count == 2:
-            out += ["devL", "devR"]
-            count = 0
-        else:
-            out += ["devL"]
-            count = 0
-    return out
-
-
 def week_plan(inputs: PlanInputs) -> dict:
-    """The sequence of week types and what had to be cut (shown on My plan)."""
-    weeks = study_weeks(inputs)
-    total = DEFAULT_WEEKS if weeks is None else weeks
+    """Exam prep's weeks from its start: one skill a week (Dalilk's order), round 1 then
+    round 2 again until the exam; under 4 weeks the days are shared ("squeezed")."""
+    ps = prep_start(inputs)
+    if ps is None:
+        return {"weeks": None, "default": True, "sequence": [], "notes": ["open_levelup"],
+                "prep_start": None}
+    last = last_study_date(inputs)
     notes: list[str] = []
-    if total >= 8:
-        seq = [(w, 0) for w in _dev_weeks(total - 8)]
-        seq += [(s, 1) for s in EXAM_ROUND] + [(s, 2) for s in EXAM_ROUND]
-    elif total >= 4:
-        seq = [(w, 0) for w in _dev_weeks(total - 4)] + [(s, 1) for s in EXAM_ROUND]
-        notes.append("no_consolidation")
+    if last is None:
+        total, default = 2 * len(EXAM_ROUND), True
+    else:
+        total, default = max(0, (week_start(last) - week_start(ps)).days // 7 + 1), False
+    if total >= len(EXAM_ROUND):
+        seq = [(s, 1) for s in EXAM_ROUND]
+        seq += [(EXAM_ROUND[i % len(EXAM_ROUND)], 2) for i in range(total - len(EXAM_ROUND))]
+        if total < 2 * len(EXAM_ROUND):
+            notes.append("no_consolidation")
     else:
         seq = []
         notes.append("squeezed")
-    if total < 12:
-        notes.append("short_plan")
-    return {"weeks": total, "default": weeks is None, "sequence": seq, "notes": notes}
+    return {"weeks": total, "default": default, "sequence": seq, "notes": notes,
+            "prep_start": ps}
 
 
 def _study_days_between(inputs: PlanInputs, start: date, end: date) -> list[date]:
@@ -676,11 +788,24 @@ def _study_days_between(inputs: PlanInputs, start: date, end: date) -> list[date
 
 
 def week_info(inputs: PlanInputs, d: date) -> tuple[str, int, int, int]:
-    """(week type, round, k = study-day index in that run, n = study days in the run)."""
-    plan = week_plan(inputs)
+    """(week type, round, k = study-day index in that run, n = study days in the run).
+    Level-up days are "up"; exam prep runs Dalilk's skill weeks from its own start."""
     last = last_study_date(inputs)
+    if phase_on(inputs, d) == "levelup":
+        ws = week_start(d)
+        lo = max(ws, levelup_start(inputs))
+        hi = ws + timedelta(days=6)
+        ps = prep_start(inputs)
+        if ps is not None:
+            hi = min(hi, ps - timedelta(days=1))
+        if last is not None:
+            hi = min(hi, last)
+        days = _study_days_between(inputs, lo, hi)
+        return "up", 0, (days.index(d) if d in days else 0), max(1, len(days))
+    plan = week_plan(inputs)
+    ps = plan["prep_start"]
     if "squeezed" in plan["notes"] and last is not None:
-        days = _study_days_between(inputs, inputs.plan_start, last)
+        days = _study_days_between(inputs, max(ps, inputs.plan_start), last)
         if d not in days:
             return "L", 1, 0, 1
         idx = days.index(d)
@@ -689,40 +814,33 @@ def week_info(inputs: PlanInputs, d: date) -> tuple[str, int, int, int]:
         part = max(i for i in range(4) if bounds[i] <= idx)
         run = max(1, bounds[part + 1] - bounds[part])
         return EXAM_ROUND[part][0].upper(), 1, idx - bounds[part], run
-    i = (week_start(d) - week_start(inputs.plan_start)).days // 7
+    i = (week_start(d) - week_start(ps)).days // 7
     seq = plan["sequence"]
     if i < len(seq):
         wtype, rnd = seq[i]
     else:  # no exam date: keep repeating the consolidation round
-        j = (i - len(seq)) % 4
-        wtype, rnd = EXAM_ROUND[j], 2
+        wtype, rnd = EXAM_ROUND[(i - len(seq)) % 4], 2
     ws = week_start(d)
-    lo = max(ws, inputs.plan_start)
+    lo = max(ws, ps)
     hi = ws + timedelta(days=6)
     if last is not None:
         hi = min(hi, last)
     days = _study_days_between(inputs, lo, hi)
     k = days.index(d) if d in days else 0
-    code = wtype if wtype.startswith("dev") else wtype[0].upper()
-    return code, rnd, k, max(1, len(days))
+    return wtype[0].upper(), rnd, k, max(1, len(days))
 
 
 def phase_of(inputs: PlanInputs) -> str:
-    code, _, _, _ = week_info(inputs, inputs.today)
-    if code.startswith("dev"):
-        level = _mean_level(inputs)
-        return "foundation" if level is not None and level < 5.5 else "development"
-    return "exam"
+    return phase_on(inputs, inputs.today)
 
 
 LADDER = {"A": 1, "B": 2, "C": 3}  # writing and speaking minutes, times the stage's base
 
 
 def split_dev(dev: int, stage: str = "A") -> dict[str, int]:
-    """Development minutes split 30:20:5:5 (writing and speaking each 1/12, at least 5).
-    v0.0.19 (owner's choice "ب", 2026-11-05): on the ladder, writing and speaking grow from
-    5 to 10 to 15 minutes (an hour's development), from the rest of the hour — stage B from
-    the novel, stage C half and half (one podcast stage and the novel)."""
+    """Development minutes split 30:20:5:5 (writing and speaking each 1/12, at least 5) — the
+    extra time of a long final-test day. On the ladder writing and speaking grow from 5 to 10
+    to 15 minutes (an hour's development), from the rest of the hour."""
     base = max(WRITE_DEV, _round5(dev / 12)) if dev >= 30 else 0
     out = base * LADDER.get(stage, 1)
     listening = _round5((dev - 2 * base) * 0.6)
@@ -735,32 +853,56 @@ def split_dev(dev: int, stage: str = "A") -> dict[str, int]:
 
 
 def dev_minutes(daily: int, stage: str = "A") -> dict[str, int]:
-    """Development time on Dalilk's ratio (his 3-hour day: 1 h development + 2 h on the
-    week's skill) and never under one hour (D-039, owner 2026-11-03): 2 h -> 30/20/5/5 + 1 h
-    focus, 3 h -> 30/20/5/5 + 2 h, 6 h -> 60/40/10/10 + 4 h."""
+    """Dalilk's ratio (his 3-hour day: 1 h development + 2 h focus), never under an hour
+    (D-039): 2 h -> 30/20/5/5, 3 h -> 30/20/5/5, 6 h -> 60/40/10/10. Exam prep keeps only its
+    writing and speaking minutes, the warm-ups of the ladder."""
     dev = min(daily, max(DEV_HOUR, _round5(daily / 3)))
     return split_dev(dev, stage)
 
 
 def ladder_stage(inputs: PlanInputs, d: date) -> str:
-    """v0.0.19 (D-050): A in the first half of the development weeks, B in the second half,
-    C in the exam weeks (a squeezed plan is all exam weeks)."""
-    code, _, _, _ = week_info(inputs, d)
-    if not code.startswith("dev"):
+    """v0.0.20: the ladder runs inside exam prep — A its first third, B the second, C the
+    last (a squeezed exam prep is all C). Level-up days have no exam-format warm-ups."""
+    if phase_on(inputs, d) == "levelup":
+        return "A"
+    plan = week_plan(inputs)
+    seq = plan["sequence"]
+    if not seq:
         return "C"
-    seq = week_plan(inputs)["sequence"]
-    dev_total = sum(1 for w, _ in seq if w.startswith("dev"))
-    i = (week_start(d) - week_start(inputs.plan_start)).days // 7
-    dev_index = sum(1 for w, _ in seq[:i] if w.startswith("dev"))
-    return "A" if dev_index < -(-dev_total // 2) else "B"
+    i = (week_start(d) - week_start(plan["prep_start"])).days // 7
+    if i < len(seq) / 3:
+        return "A"
+    return "B" if i < 2 * len(seq) / 3 else "C"
+
+
+def levelup_minutes(inputs: PlanInputs) -> dict[str, int]:
+    """A level-up day: 60 % listening and reading (60/40), the rest words, writing and
+    speaking. With the detailed assessment (a band per skill) the skills further from their
+    target get more of each share."""
+    daily = inputs.daily_minutes
+    inp = _round5(daily * INPUT_SHARE)
+    out = daily - inp
+    words = 0 if out < 25 else min(20, max(10, _round5(out * 0.3)))
+    rest = out - words
+    l_share, w_share = 0.6, 0.5
+    if inputs.detailed:
+        gaps = {k: (v or 0.0) for k, v in skill_gaps(inputs).items()}
+        if gaps["listening"] + gaps["reading"] > 0:
+            l_share = 0.4 + 0.4 * gaps["listening"] / (gaps["listening"] + gaps["reading"])
+        if gaps["writing"] + gaps["speaking"] > 0:
+            w_share = 0.3 + 0.4 * gaps["writing"] / (gaps["writing"] + gaps["speaking"])
+    listening = _round5(inp * l_share)
+    writing = _round5(rest * w_share)
+    return {"listening": listening, "reading": inp - listening, "words": words,
+            "writing": writing, "speaking": rest - writing}
 
 
 _PHRASE_DAYS: dict[str, frozenset[date]] = {}
 
 
 def phrase_days(inputs: PlanInputs) -> frozenset[date]:
-    """The days of the daily-phrase videos: the first development-week study days from today,
-    one per video not seen yet — after the last video the task is gone (owner, 2026-11-05)."""
+    """The days of the daily-phrase videos: the first level-up study days from today, one per
+    video not seen yet — after the last video the task is gone (owner, 2026-11-05)."""
     key = json.dumps({"today": inputs.today, **inputs.key()}, default=str, sort_keys=True)
     if key in _PHRASE_DAYS:
         return _PHRASE_DAYS[key]
@@ -769,9 +911,8 @@ def phrase_days(inputs: PlanInputs) -> frozenset[date]:
     d = max(inputs.today, inputs.plan_start)
     end = last if last is not None else d + timedelta(days=7 * DEFAULT_WEEKS)
     while len(days) < inputs.phrase_videos_left and d <= end:
-        if is_study_day(inputs, d) and day_kind(inputs, d) == "study":
-            if week_info(inputs, d)[0].startswith("dev"):
-                days.append(d)
+        if day_kind(inputs, d) == "study" and phase_on(inputs, d) == "levelup":
+            days.append(d)
         d += timedelta(days=1)
     if len(_PHRASE_DAYS) > 64:
         _PHRASE_DAYS.clear()
@@ -780,29 +921,20 @@ def phrase_days(inputs: PlanInputs) -> frozenset[date]:
 
 
 def daily_split(inputs: PlanInputs) -> dict[str, int]:
-    """Today's minutes by part, for the charts: development hour + focus block."""
+    """Today's minutes by part, for the charts."""
+    if phase_on(inputs, inputs.today) == "levelup":
+        m = levelup_minutes(inputs)
+        return {"listening": m["listening"], "reading": m["reading"],
+                "output": m["writing"] + m["speaking"] + m["words"], "exam": 0}
     dev = dev_minutes(inputs.daily_minutes, ladder_stage(inputs, inputs.today))
-    focus = max(0, inputs.daily_minutes - sum(dev.values()))
-    code, _, _, _ = week_info(inputs, inputs.today)
-    split = {
-        "listening": dev["listening"],
-        "reading": dev["reading"],
-        "output": dev["writing"] + dev["speaking"],
-        "exam": 0,
-    }
-    if code == "devL":
-        split["listening"] += focus
-    elif code == "devR":
-        split["reading"] += focus
-    else:
-        split["exam"] += focus
-    return split
+    output = dev["writing"] + dev["speaking"] + CARDS_MINUTES
+    return {"listening": 0, "reading": 0, "output": output,
+            "exam": max(0, inputs.daily_minutes - output)}
 
 
-def focus_skill(inputs: PlanInputs, d: date) -> str:
+def focus_skill(inputs: PlanInputs, d: date) -> str | None:
     code, _, _, _ = week_info(inputs, d)
-    return {"devL": "listening", "devR": "reading", "L": "listening", "R": "reading",
-            "W": "writing", "S": "speaking"}[code]
+    return {"L": "listening", "R": "reading", "W": "writing", "S": "speaking"}.get(code)
 
 
 # ------------------------------------------------------------------ day blocks
@@ -828,25 +960,37 @@ def _videos(t: dict, skills: list[str], groups: list[str], minutes: int, reason:
                  {"kind": "videos", "groups": groups, "skills": skills, "minutes": minutes})
 
 
-def _overflow(inputs: PlanInputs, t: dict, minutes: int, reason: str) -> list[Block]:
-    """Focus time beyond the day's caps: listening and reading input (60 / 40)."""
+REV_MAX = 60  # exam prep: at most an hour a day on the mistakes notebook
+OVERFLOW_TESTS = {"listening": ("reading",), "reading": ("listening",),
+                  "writing": ("listening", "reading"), "speaking": ("listening", "reading")}
+
+
+def _overflow(inputs: PlanInputs, t: dict, minutes: int, reason: str,
+              skill: str = "listening") -> list[Block]:
+    """Exam prep's time beyond the day's caps (v0.0.20, D-051): no podcast or novel any more
+    — the phases are not mixed. A review of today's and earlier mistakes (up to an hour), then
+    whole tests of the other timed skills so they stay warm, then more review."""
     if minutes < MIN_BLOCK:
         return []
-    level = _mean_level(inputs)
-    feed = "dalilk_english" if level is not None and level < 5.0 else "dalilk_ielts"
-    listen = _round5(minutes * 0.6)
-    if minutes - listen < MIN_BLOCK:
-        listen = minutes  # too little for a novel: all of it to the podcast
-    out = [Block("listening", "listening", "L-EXT", listen,
-                 LISTEN_EASY if feed == "dalilk_english" else LISTEN_IELTS,
-                 t["FOCUS-L.title"], t["FOCUS-L.do"], t["overflow.reason"],
-                 {"kind": "podcast", "feed": feed})]
-    if minutes - listen >= MIN_BLOCK:
-        out.append(Block("reading", "reading", "R-EXT", minutes - listen, STORIES,
-                         t["FOCUS-R.title"], t["FOCUS-R.do"], t["overflow.reason"],
-                         {"kind": "novel", "level": novel_level(level)}))
-    del reason
-    return out
+    del inputs
+    review = Block("exam", skill, "P-REV", min(minutes, REV_MAX), None,
+                   t["PREV.title"].format(skill=t["skill"][skill]), t["PREV.do"], reason,
+                   {"kind": "review", "skill": skill})
+    blocks = [review]
+    rest = minutes - review.minutes
+    for other in OVERFLOW_TESTS[skill]:
+        per = TEST_MINUTES[other]
+        count = min(MAX_TESTS, rest // per)
+        if count < 1:
+            continue
+        blocks.append(Block("exam", other, "P-TEST", count * per, None,
+                            t["TEST.title"].format(skill=t["skill"][other], n=count),
+                            t["TEST.do"], reason,
+                            {"kind": "tests", "skills": [other], "series": "practice",
+                             "count": count}))
+        rest -= count * per
+    review.minutes += rest
+    return blocks
 
 
 def _tests(inputs: PlanInputs, t: dict, skill: str, rnd: int, minutes: int,
@@ -875,7 +1019,7 @@ def _tests(inputs: PlanInputs, t: dict, skill: str, rnd: int, minutes: int,
                             {"kind": "videos", "groups": ["practice", "high"],
                              "skills": [SKILL_CODE.get(skill, "W1")], "minutes": video}))
         rest -= video
-    return blocks + _overflow(inputs, t, rest, reason)
+    return blocks + _overflow(inputs, t, rest, reason, skill)
 
 
 def _samples(inputs: PlanInputs, t: dict, skill: str, minutes: int,
@@ -886,7 +1030,7 @@ def _samples(inputs: PlanInputs, t: dict, skill: str, minutes: int,
     per = SAMPLE_MINUTES[skill]
     count = min(SAMPLES_PER_DAY[skill], minutes // per)
     if count < 1:
-        return _overflow(inputs, t, minutes, reason)
+        return _overflow(inputs, t, minutes, reason, skill)
     used = count * per
     if used < REAL_TEST_MINUTES[skill] <= minutes:
         used = REAL_TEST_MINUTES[skill]  # room for a full test if the samples were done
@@ -896,7 +1040,7 @@ def _samples(inputs: PlanInputs, t: dict, skill: str, minutes: int,
                     t["SAMPLE.title"].format(skill=t["skill"][skill], n=count), t["SAMPLE.do"],
                     reason, {"kind": "tests", "skills": [skill], "series": "samples",
                              "count": count, "minutes": used})]
-    return blocks + _overflow(inputs, t, minutes - used, reason)
+    return blocks + _overflow(inputs, t, minutes - used, reason, skill)
 
 
 def _techniques(inputs: PlanInputs, t: dict, skills: list[str], groups: list[str],
@@ -942,7 +1086,7 @@ def _writing(inputs: PlanInputs, t: dict, task: int, minutes: int, reason: str) 
                             reason, {"kind": "videos", "groups": ["practice", "high"],
                                      "skills": [f"W{task}"], "minutes": video}))
         rest -= video
-    return blocks + _overflow(inputs, t, rest, reason)
+    return blocks + _overflow(inputs, t, rest, reason, "writing")
 
 
 def _speaking(inputs: PlanInputs, t: dict, minutes: int, reason: str) -> list[Block]:
@@ -958,38 +1102,15 @@ def _speaking(inputs: PlanInputs, t: dict, minutes: int, reason: str) -> list[Bl
                             reason, {"kind": "videos", "groups": ["practice", "high"],
                                      "skills": ["S"], "minutes": video}))
         rest -= video
-    return blocks + _overflow(inputs, t, rest, reason)
+    return blocks + _overflow(inputs, t, rest, reason, "speaking")
 
 
 def _focus_blocks(inputs: PlanInputs, t: dict, d: date, focus: int) -> list[Block]:
+    """Exam prep's focus time: the week's skill (Dalilk's order)."""
     if focus <= 0:
         return []
     code, rnd, k, n = week_info(inputs, d)
-    level = _mean_level(inputs)
     groups = _video_groups(inputs, rnd)
-    if code == "devL":
-        reason = t["devL.reason"]
-        blocks = []
-        if k == 0 and focus >= 10 + MIN_BLOCK:
-            blocks.append(_videos(t, ["L"], ["dev"], 10, reason, "listening", "DEVVID.title"))
-            focus -= 10
-        feed = "dalilk_english" if level is not None and level < 5.0 else "dalilk_ielts"
-        blocks.append(Block("listening", "listening", "L-EXT", focus,
-                            LISTEN_EASY if feed == "dalilk_english" else LISTEN_IELTS,
-                            t["FOCUS-L.title"], t["FOCUS-L.do"], reason,
-                            {"kind": "podcast", "feed": feed}))
-        return [b for b in blocks if b.minutes >= MIN_BLOCK]
-    if code == "devR":
-        reason = t["devR.reason"]
-        blocks = []
-        if k == 0 and focus >= 20 + MIN_BLOCK:
-            blocks.append(_videos(t, ["R"], ["dev"], 20, reason, "reading", "DEVVID.title"))
-            focus -= 20
-        blocks.append(Block("reading", "reading", "R-EXT", focus, STORIES,
-                            t["FOCUS-R.title"], t["FOCUS-R.do"], reason,
-                            {"kind": "novel", "level": novel_level(level)}))
-        return [b for b in blocks if b.minutes >= MIN_BLOCK]
-
     skill = {"L": "listening", "R": "reading", "W": "writing", "S": "speaking"}[code]
     reason = t["round.reason"].format(skill=t["skill"][skill], round=rnd)
     if code in ("L", "R"):
@@ -1040,11 +1161,18 @@ def day_blocks(inputs: PlanInputs, d: date) -> tuple[str, list[Block]]:
                         {"kind": "tests", "skills": ["full"], "providers": providers,
                          "count": 1})]
         rest = inputs.daily_minutes - MOCK_MINUTES
-        if rest >= 20:  # a long day: review the test's mistakes, then development
-            review = min(MOCK_REVIEW_MAX, _round5(rest * 0.4))
+        if rest >= 20:  # a long day: the test's mistakes, then the techniques again (D-051)
+            review = min(MOCK_REVIEW_MAX, rest)
+            if rest - review < 2 * MIN_BLOCK:
+                review = rest
             blocks.append(Block("exam", "general", "MOCK-REV", review, None,
                                 t["MOCKREV.title"], t["MOCKREV.do"], t["FINAL.reason"], None))
-            blocks += _dev_tail(inputs, t, d, split_dev(rest - review), False, 0)[0]
+            if rest > review:
+                blocks.append(Block("exam", "techniques", "T-STRAT", rest - review, TECHNIQUES,
+                                    t["REVIEW.title"], t["REVIEW.do"], t["FINAL.reason"],
+                                    {"kind": "videos", "groups": ["core"],
+                                     "skills": ["L", "R", "W1", "W2", "S"],
+                                     "minutes": rest - review, "review": True}))
         return kind, _units([b for b in blocks if b.minutes >= MIN_BLOCK])
     if kind == "review":
         minutes = min(REVIEW_MAX_MINUTES, max(30, inputs.daily_minutes))
@@ -1053,117 +1181,183 @@ def day_blocks(inputs: PlanInputs, d: date) -> tuple[str, list[Block]]:
                             {"kind": "videos", "groups": ["core"], "skills": ["L", "R", "W1",
                              "W2", "S"], "minutes": minutes, "review": True})]
 
-    dev = dev_minutes(inputs.daily_minutes, ladder_stage(inputs, d))
-    focus = inputs.daily_minutes - sum(dev.values())
-    code, _, k, _ = week_info(inputs, d)
-    tail, focus = _dev_tail(inputs, t, d, dev, code.startswith("dev"), focus)
-    # word cards: from the focus time, or from the novel on a day with no focus time
-    reading = next((b for b in tail if b.activity_code == "R-EXT"), None)
-    room = focus >= CARDS_MINUTES
-    if room:
-        focus -= CARDS_MINUTES
-    elif reading is not None and reading.minutes >= CARDS_MINUTES + MIN_BLOCK:
-        reading.minutes -= CARDS_MINUTES
-        room = True
-    cards = [Block("support", "vocabulary", "V-CARDS", CARDS_MINUTES, WORDS, t["CARDS.title"],
-                   t["CARDS.do"], t["CARDS.reason"], {"kind": "cards", "deck": "word"})
-             ] if room else []
-    # Dalilk's 150 phrases: a task of their own (owner, 2026-11-03), also from the focus time
-    if focus >= PHRASE_MINUTES:
-        focus -= PHRASE_MINUTES
-        cards.append(Block("support", "vocabulary", "V-PHRASES", PHRASE_MINUTES, PHRASES,
-                           t["PHRASES.title"], t["PHRASES.do"], t["PHRASES.reason"],
-                           {"kind": "cards", "deck": "phrase"}))
+    if phase_on(inputs, d) == "levelup":
+        return kind, _units(_levelup_day(inputs, t, d))
+    return kind, _units(_examprep_day(inputs, t, d))
+
+
+# ------------------------------------------------------------------ level-up (D-051)
+
+# The second story source by band (IELTS ↔ CEFR from ielts.org: 4–5 ≈ B1, 5.5–6.5 ≈ B2,
+# 7–8 ≈ C1); every story opens on its own site, nothing is copied (D-036).
+STORY_SOURCES = {
+    "b1": ("bc_story", "linguapress_inter"),
+    "b2": ("bc_story", "linguapress_stories"),
+    "c1": ("nation_readers", "linguapress_advanced"),
+}
+WRITE_GENRES = ("opinion", "describe", "compare", "story")
+SPEAK_TOPICS = ("you", "place", "person", "work", "travel", "memory", "hobbies", "food")
+BBC_FEED = "bbc_6min"
+LANG_WORDS = ((5.0, (25, 50)), (6.0, (80, 100)), (99.0, (120, 150)))
+LANG_SECONDS = ((5.0, 15), (6.0, 45), (99.0, 60))
+
+
+def story_bucket(level: float | None) -> str:
+    if level is None or level < 5.5:
+        return "b1"
+    return "b2" if level < 7.0 else "c1"
+
+
+def _by_level(table: tuple, level: float | None):
+    lv = 0.0 if level is None else level
+    return next(v for top, v in table if lv < top)
+
+
+def _levelup_day(inputs: PlanInputs, t: dict, d: date) -> list[Block]:
+    """Language only: listening (Dalilk's podcast and BBC's 6 Minute English, day about),
+    reading (Dalilk's novels and a story at your band, day about), words, a writing and a
+    speaking task at your level; a checkpoint every third week (D-051)."""
+    m = levelup_minutes(inputs)
+    idx = levelup_index(inputs, d)
+    level = inputs.gate_level if inputs.gate_level is not None else _mean_level(inputs)
+    other = idx % 2 == 1  # the second source today
+    reason = t["levelup.reason"]
     blocks: list[Block] = []
-    for b in _focus_blocks(inputs, t, d, focus) + cards + tail:
-        same = next((x for x in blocks if x.activity_code == b.activity_code
-                     and x.content == b.content and b.activity_code in ("L-EXT", "R-EXT")), None)
+    listen, read = m["listening"], m["reading"]
+    if is_checkpoint_day(inputs, d):
+        take = CHECK_MINUTES if listen - CHECK_MINUTES >= STAGE_MINUTES else 0
+        listen -= take
+        read -= CHECK_MINUTES - take
+        blocks.append(Block("support", "general", "CHECK", CHECK_MINUTES, None, t["CHECK.title"],
+                            t["CHECK.do"], t["CHECK.reason"], {"kind": "checkpoint"}))
+    if idx == 0 and listen >= 10 + STAGE_MINUTES:
+        video = _videos(t, ["L"], ["dev"], 10, reason, "listening", "DEVVID.title")
+        video.category = "listening"  # Dalilk's "how to listen", not a technique (D-051)
+        blocks.append(video)
+        listen -= 10
+    phrase = d in phrase_days(inputs) and listen - PHRASE_VIDEO_MINUTES >= STAGE_MINUTES
+    if phrase:
+        listen -= PHRASE_VIDEO_MINUTES
+    spell_days = spelling_weekdays(inputs)
+    spell = min(SPELL_MINUTES, listen - STAGE_MINUTES)
+    spelling = js_weekday(d) in spell_days and spell >= 10
+    if spelling:
+        listen -= spell
+    dalilk = "dalilk_english" if level is not None and level < 5.0 else "dalilk_ielts"
+    if other:
+        blocks.append(Block("listening", "listening", "L-EXT", listen, None, t["L-BBC.title"],
+                            t["L-BBC.do"], reason, {"kind": "podcast", "feed": BBC_FEED}))
+    else:
+        blocks.append(Block("listening", "listening", "L-EXT", listen,
+                            LISTEN_EASY if dalilk == "dalilk_english" else LISTEN_IELTS,
+                            t["L-EXT.title"], t["L-EXT.do"], reason,
+                            {"kind": "podcast", "feed": dalilk}))
+    if phrase:  # watched in English: listening time (D-051)
+        blocks.append(Block("listening", "listening", "S-PHRASE", PHRASE_VIDEO_MINUTES, None,
+                            t["S-PHRASE.title"], t["S-PHRASE.do"], reason,
+                            {"kind": "videos", "groups": ["phrases"], "skills": ["S"],
+                             "count": 1}))
+    if spelling:
+        blocks.append(Block("listening", "listening", "L-SPELL", spell, SPELLING,
+                            t["L-SPELL.title"], t["L-SPELL.do"],
+                            t["L-SPELL.reason"].format(days=_weekday_names(t, spell_days))))
+    if idx == 1 and read >= 20 + MIN_BLOCK * 2:
+        video = _videos(t, ["R"], ["dev"], 20, reason, "reading", "DEVVID.title")
+        video.category = "reading"
+        blocks.append(video)
+        read -= 20
+    if other:
+        bucket = story_bucket(level)
+        sources = STORY_SOURCES[bucket]
+        source = sources[(idx // 2) % len(sources)]
+        blocks.append(Block("reading", "reading", "R-STORY", read, None, t["R-STORY.title"],
+                            t["R-STORY.do"], reason,
+                            {"kind": "story", "bucket": bucket, "source": source}))
+    else:
+        blocks.append(Block("reading", "reading", "R-EXT", read, STORIES, t["R-EXT.title"],
+                            t["R-EXT.do"], reason,
+                            {"kind": "novel", "level": novel_level(level)}))
+    if m["words"]:
+        phrases = PHRASE_MINUTES if m["words"] >= CARDS_MINUTES + PHRASE_MINUTES else 0
+        blocks.append(Block("support", "vocabulary", "V-CARDS", m["words"] - phrases, WORDS,
+                            t["CARDS.title"], t["CARDS.do"], t["CARDS.reason"],
+                            {"kind": "cards", "deck": "word"}))
+        if phrases:
+            blocks.append(Block("support", "vocabulary", "V-PHRASES", phrases, PHRASES,
+                                t["PHRASES.title"], t["PHRASES.do"], t["PHRASES.reason"],
+                                {"kind": "cards", "deck": "phrase"}))
+    genre = WRITE_GENRES[idx % len(WRITE_GENRES)]
+    words = _by_level(LANG_WORDS, level)
+    if m["writing"] >= MIN_BLOCK:
+        blocks.append(Block("output", "writing", "W-LANG", m["writing"], None,
+                            t["W-LANG.title"].format(genre=t["genre"][genre]),
+                            t["W-LANG.do"].format(a=words[0], b=words[1]), t["LANG.reason"],
+                            {"kind": "writing", "phase": "levelup", "genre": genre,
+                             "words": list(words)}))
+    topic = SPEAK_TOPICS[idx % len(SPEAK_TOPICS)]
+    seconds = _by_level(LANG_SECONDS, level)
+    if m["speaking"] >= MIN_BLOCK:
+        blocks.append(Block("output", "speaking", "S-LANG", m["speaking"], SPEAK_IELTS,
+                            t["S-LANG.title"].format(topic=t["topic"][topic]),
+                            t["S-LANG.do"].format(topic=t["topic"][topic], s=seconds),
+                            t["LANG.reason"],
+                            {"kind": "speaking", "phase": "levelup", "topic": topic,
+                             "seconds": seconds}))
+    return [b for b in blocks if b.minutes >= MIN_BLOCK]
+
+
+def _examprep_day(inputs: PlanInputs, t: dict, d: date) -> list[Block]:
+    """Exam prep: the week's skill (techniques, practice, tests), the writing and speaking
+    warm-ups on their ladder, and the word cards from level-up so nothing learnt is lost."""
+    stage = ladder_stage(inputs, d)
+    dev = dev_minutes(inputs.daily_minutes, stage)
+    code, _, k, _ = week_info(inputs, d)
+    turn = ((week_start(d) - week_start(prep_start(inputs) or d)).days // 7 + k) % 2
+    warm: list[Block] = []
+    if dev["writing"] and code != "W":
+        task = 2 if turn == 0 else 1
+        step = f"{stage}-T{task}"
+        warm.append(Block("output", "writing", "W-STEP", dev["writing"], None,
+                          t["W-STEP.title"].format(task=task, stage=t["stage"][stage]),
+                          t[f"W-STEP.{step}"], t["STEP.reason"],
+                          {"kind": "writing", "task": task, "count": 1, "step": step}))
+    if dev["speaking"] and code != "S":
+        part = {"A": "P1", "B": "P1" if turn == 0 else "P2", "C": "P23"}[stage]
+        step = f"{stage}-{part}"
+        label = "Part 2 + Part 3" if part == "P23" else f"Part {part[1]}"
+        warm.append(Block("output", "speaking", "S-STEP", dev["speaking"], SPEAK_IELTS,
+                          t["S-STEP.title"].format(part=label, stage=t["stage"][stage]),
+                          t[f"S-STEP.{step}"], t["STEP.reason"],
+                          {"kind": "speaking", "step": step,
+                           "parts": [2, 3] if part == "P23" else [int(part[1])]}))
+    cards = CARDS_MINUTES if inputs.daily_minutes >= DEV_HOUR else 0
+    focus = inputs.daily_minutes - sum(b.minutes for b in warm) - cards
+    blocks = _focus_blocks(inputs, t, d, focus) + warm
+    if cards:
+        blocks.append(Block("support", "vocabulary", "V-CARDS", cards, WORDS, t["CARDS.title"],
+                            t["CARDS.do"], t["CARDS2.reason"], {"kind": "cards", "deck": "word"}))
+    merged: list[Block] = []
+    for b in blocks:
+        same = next((x for x in merged if x.activity_code == b.activity_code
+                     and x.content == b.content and b.activity_code in ("L-EXT", "R-EXT",
+                                                                       "P-REV")), None)
         if same is not None:
             same.minutes += b.minutes
         else:
-            blocks.append(b)
-    blocks = [b for b in blocks if b.minutes >= MIN_BLOCK]
-    if not blocks:
-        blocks = [tail[0]]
-        blocks[0].minutes = inputs.daily_minutes
-    return kind, _units(blocks)
-
-
-def _dev_tail(inputs: PlanInputs, t: dict, d: date, dev: dict[str, int], in_dev_week: bool,
-              focus: int) -> tuple[list[Block], int]:
-    """The development blocks (podcast, novel, writing, speaking) and the focus time left."""
-    level = _mean_level(inputs)
-    dev_reason = t["dev.reason"]
-    tail: list[Block] = []
-    feed = "dalilk_english" if level is not None and level < 5.0 else "dalilk_ielts"
-    listen = dev["listening"]
-    spell_days = spelling_weekdays(inputs)
-    spell = min(SPELL_MINUTES, listen - 10)
-    if in_dev_week and js_weekday(d) in spell_days and spell >= 10:
-        listen -= spell
-    tail.append(Block("listening", "listening", "L-EXT", listen,
-                      LISTEN_EASY if feed == "dalilk_english" else LISTEN_IELTS,
-                      t["L-EXT.title"], t["L-EXT.do"], dev_reason,
-                      {"kind": "podcast", "feed": feed}))
-    if listen != dev["listening"]:
-        tail.append(Block("listening", "listening", "L-SPELL", dev["listening"] - listen,
-                          SPELLING, t["L-SPELL.title"], t["L-SPELL.do"],
-                          t["L-SPELL.reason"].format(days=_weekday_names(t, spell_days))))
-    tail.append(Block("reading", "reading", "R-EXT", dev["reading"], STORIES,
-                      t["R-EXT.title"], t["R-EXT.do"], dev_reason,
-                      {"kind": "novel", "level": novel_level(level)}))
-    # v0.0.19 (owner, 2026-11-05/28, D-050): the writing and speaking labs every day, a piece
-    # of the real exam on the ladder A → B → C; none on a final full-test day, and none for
-    # the skill whose exam week it is (the focus time does it in full). Task 2 and Task 1
-    # take turns, as do Part 1 and a short Part 2 in stage B.
-    kind = day_kind(inputs, d)
-    code, _, k, _ = week_info(inputs, d)
-    stage = ladder_stage(inputs, d)
-    turn = ((week_start(d) - week_start(inputs.plan_start)).days // 7 + k) % 2
-    spare = 0
-    if dev["writing"]:
-        if kind == "final_mock" or code == "W":
-            spare += dev["writing"]
-        else:
-            task = 2 if turn == 0 else 1
-            step = f"{stage}-T{task}"
-            tail.append(Block("output", "writing", "W-STEP", dev["writing"], None,
-                              t["W-STEP.title"].format(task=task, stage=t["stage"][stage]),
-                              t[f"W-STEP.{step}"], t["STEP.reason"],
-                              {"kind": "writing", "task": task, "count": 1, "step": step}))
-    if dev["speaking"]:
-        if kind == "final_mock" or code == "S":
-            spare += dev["speaking"]
-        else:
-            part = {"A": "P1", "B": "P1" if turn == 0 else "P2", "C": "P23"}[stage]
-            step = f"{stage}-{part}"
-            label = "Part 2 + Part 3" if part == "P23" else f"Part {part[1]}"
-            tail.append(Block("output", "speaking", "S-STEP", dev["speaking"], SPEAK_IELTS,
-                              t["S-STEP.title"].format(part=label, stage=t["stage"][stage]),
-                              t[f"S-STEP.{step}"], t["STEP.reason"],
-                              {"kind": "speaking", "step": step,
-                               "parts": [2, 3] if part == "P23" else [int(part[1])]}))
-    if spare:
-        reading = next(b for b in tail if b.activity_code == "R-EXT")
-        reading.minutes += spare
-    # Dalilk's ten daily-phrase videos: a task of their own, from the focus time, only on as
-    # many days as there are videos left (owner, 2026-11-05: nothing seen comes back)
-    if in_dev_week and d in phrase_days(inputs) and focus >= PHRASE_VIDEO_MINUTES:
-        focus -= PHRASE_VIDEO_MINUTES
-        tail.append(Block("output", "speaking", "S-PHRASE", PHRASE_VIDEO_MINUTES, None,
-                          t["S-PHRASE.title"], t["S-PHRASE.do"], dev_reason,
-                          {"kind": "videos", "groups": ["phrases"], "skills": ["S"],
-                           "count": 1}))
-    return tail, focus
+            merged.append(b)
+    return [b for b in merged if b.minutes >= MIN_BLOCK]
 
 
 def _units(blocks: list[Block]) -> list[Block]:
     """Podcast time in whole stages of 15 minutes (a podcast = 4 stages = 1 hour); the
     difference goes to the novel, so the day keeps its length (D-039)."""
-    novel = next((b for b in blocks if b.content and b.content.get("kind") == "novel"), None)
+    novel = next((b for b in blocks if b.content and b.content.get("kind") in ("novel", "story")),
+                 None)
     for b in blocks:
         if not b.content or b.content.get("kind") != "podcast" or b.minutes < STAGE_MINUTES:
             continue
+        if b.content.get("feed") == BBC_FEED:
+            continue  # 6-minute episodes: no 15-minute stages
         target = round(b.minutes / STAGE_MINUTES) * STAGE_MINUTES
         diff = target - b.minutes
         if diff and novel is not None and novel.minutes - diff >= MIN_BLOCK:
@@ -1181,7 +1375,8 @@ def content_minutes(inputs: PlanInputs, max_days: int = 400) -> dict:
     if last is None:
         last = week_start(inputs.plan_start) + timedelta(days=7 * DEFAULT_WEEKS - 1)
     end = inputs.exam_date - timedelta(days=1) if inputs.exam_date else last
-    out = {"podcast": 0, "novel": 0, "video": 0, "phrase_videos": 0, "tests": 0,
+    out = {"podcast": 0, "novel": 0, "story": 0, "checkpoints": 0, "levelup_days": 0,
+           "examprep_days": 0, "video": 0, "phrase_videos": 0, "tests": 0,
            "test_minutes": 0, "writing_t1": 0, "writing_t2": 0, "full_tests": 0,
            "samples": 0, "speaking": 0, "warmup_writing": 0, "warmup_speaking": 0, "days": 0}
     day = inputs.today
@@ -1191,6 +1386,7 @@ def content_minutes(inputs: PlanInputs, max_days: int = 400) -> dict:
         kind, blocks = day_blocks(inputs, day)
         if blocks:
             out["days"] += 1
+            out[f"{phase_on(inputs, day)}_days"] += 1
         for b in blocks:
             c = b.content or {}
             ck = c.get("kind")
@@ -1198,6 +1394,10 @@ def content_minutes(inputs: PlanInputs, max_days: int = 400) -> dict:
                 out["podcast"] += b.minutes
             elif ck == "novel":
                 out["novel"] += b.minutes
+            elif ck == "story":
+                out["story"] += b.minutes
+            elif ck == "checkpoint":
+                out["checkpoints"] += 1
             elif ck == "videos":
                 if c.get("groups") == ["phrases"]:
                     out["phrase_videos"] += 1

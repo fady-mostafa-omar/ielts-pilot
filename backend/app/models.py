@@ -316,20 +316,21 @@ class PracticeResult(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
-PODCAST_FEEDS = ("dalilk_ielts", "dalilk_english")
+PODCAST_FEEDS = ("dalilk_ielts", "dalilk_english", "bbc_6min")
 
 
 class PodcastEpisode(Base):
     """An episode of a podcast feed the listening player knows (imported from its RSS).
 
     Feeds: Dalilk IELTS podcast (SoundCloud) and Daily English Listening (Spotify for
-    Podcasters); each episode description links its Google Drive script.
+    Podcasters), each episode description linking its Google Drive script; BBC Learning
+    English's 6 Minute English (v0.0.20), whose episode page has the transcript.
     """
 
     __tablename__ = "podcast_episodes"
     __table_args__ = (
         UniqueConstraint("feed", "guid", name="uq_podcast_feed_guid"),
-        CheckConstraint("feed IN ('dalilk_ielts', 'dalilk_english')", name="feed"),
+        CheckConstraint("feed IN ('dalilk_ielts', 'dalilk_english', 'bbc_6min')", name="feed"),
         CheckConstraint(
             "comprehension IS NULL OR comprehension BETWEEN 1 AND 5", name="comprehension"
         ),

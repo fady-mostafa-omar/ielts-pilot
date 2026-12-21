@@ -171,6 +171,20 @@ def test_warmup_marks_are_never_a_level(client: TestClient) -> None:
     assert client.get("/api/v1/skill-levels").json()["current"]["speaking"]["band"] == 6.0
 
 
+def test_levelup_practice_is_never_a_level(client: TestClient) -> None:
+    """v0.0.20 (D-051): level-up's paragraph and short speaking answer are practice only."""
+    assert client.post("/api/v1/writing", json={"task": 0, "step": "L-x"}).status_code == 422
+    assert client.post("/api/v1/writing", json={"task": 0, "step": "L-Opinion"}).status_code == 422
+    w = client.post("/api/v1/writing", json={"task": 0, "step": "L-opinion"}).json()
+    assert w["step"] == "L-opinion"
+    client.patch(f"/api/v1/writing/{w['id']}", json={"text": "A paragraph.", "submit": True})
+    client.patch(f"/api/v1/writing/{w['id']}", json={"tutor_overall": 6.0})
+    assert client.get("/api/v1/skill-levels").json()["current"]["writing"] is None
+    s = client.post("/api/v1/speaking", json={"part": 1, "step": "L-hobbies"}).json()
+    client.patch(f"/api/v1/speaking/{s['id']}", json={"tutor_overall": 6.0})
+    assert client.get("/api/v1/skill-levels").json()["current"]["speaking"] is None
+
+
 def test_tutor_context_tells_the_tutor_what_it_cannot_see(client: TestClient) -> None:
     """v0.0.19: the opening message carries the week's study, repeated mistakes, last marks."""
     client.post("/api/v1/cards/mistakes", json={"today": "2026-11-28", "source": "AI tutor",

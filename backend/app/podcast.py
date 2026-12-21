@@ -4,6 +4,11 @@ The feed is the public RSS that podcast apps read (SoundCloud hosts the Dalilk I
 podcast). The Electron shell downloads it; this module only parses text it is given.
 Each episode's description links its transcript on Google Drive; only the file id is
 kept and the transcript is shown from Drive itself (nothing is copied).
+
+v0.0.20 (D-051): BBC Learning English's 6 Minute English. Its RSS gives the audio on plain
+http; BBC's media addresses are moved to https (the app plays https only). The transcript,
+worksheet and quiz are on the episode's page, which the description links; only that link is
+kept and the page opens in the study panel.
 """
 
 import re
@@ -17,6 +22,11 @@ DRIVE_ID = re.compile(r"https://drive\.google\.com/(?:file/d/|open\?id=)([A-Za-z
 NUMBER = re.compile(r"#\s*(\d{1,5})")
 SAFE_URL = re.compile(r"^https://[^\s\"'<>]{1,990}$")
 MAX_SUMMARY = 2000
+BBC_HOSTS = re.compile(r"^http://([a-z0-9.-]+\.)?(bbc\.co\.uk|bbci\.co\.uk)/")
+BBC_PAGE = re.compile(
+    r"https://www\.bbc\.co\.uk/learningenglish/(?:[a-z-]+/)?features/"
+    r"6-minute-english(?:_\d{4})?/ep-\d{6}"
+)
 
 
 class FeedError(ValueError):
@@ -67,6 +77,21 @@ def _strip_html(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def _secure(url: str) -> str:
+    """BBC's own media addresses on https (its RSS still says http)."""
+    if BBC_HOSTS.match(url):
+        return "https://" + url[len("http://"):].replace("/proto/http/", "/proto/https/")
+    return url
+
+
+def _audio(item: ET.Element) -> str:
+    for child in item:  # an https copy of the enclosure, when the feed gives one
+        if child.tag.endswith("}enclosureSecure") and SAFE_URL.match(child.get("url") or ""):
+            return child.get("url") or ""
+    enclosure = item.find("enclosure")
+    return _secure((enclosure.get("url") if enclosure is not None else "") or "")
+
+
 def parse_feed(xml_text: str) -> list[ParsedEpisode]:
     try:
         root = ET.fromstring(xml_text)
@@ -77,8 +102,7 @@ def parse_feed(xml_text: str) -> list[ParsedEpisode]:
         raise FeedError("RSS channel missing")
     episodes: list[ParsedEpisode] = []
     for item in channel.findall("item"):
-        enclosure = item.find("enclosure")
-        audio = (enclosure.get("url") if enclosure is not None else "") or ""
+        audio = _audio(item)
         if not SAFE_URL.match(audio):
             continue
         title = (item.findtext("title") or "").strip()[:300]
@@ -86,6 +110,9 @@ def parse_feed(xml_text: str) -> list[ParsedEpisode]:
         description = item.findtext("description") or item.findtext(f"{ITUNES}summary") or ""
         drive = DRIVE_ID.search(description)
         link = (item.findtext("link") or "").strip()
+        bbc = BBC_PAGE.search(description)
+        if bbc:  # the episode's page: transcript, worksheet and quiz
+            link = bbc.group(0)
         number = NUMBER.search(title)
         episodes.append(
             ParsedEpisode(

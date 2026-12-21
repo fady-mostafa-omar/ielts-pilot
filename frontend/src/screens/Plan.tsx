@@ -5,8 +5,9 @@ import { api, ApiError } from "../api";
 import { useI18n } from "../i18n";
 import { ExamFormatPicker } from "../forms";
 import { Icon, type IconName, SKILL_STYLE } from "../icons";
-import { addDays, dayKey, formatHM, todayIso, CATEGORY_COLOR } from "../plan";
+import { addDays, dayKey, formatHM, todayIso } from "../plan";
 import { RestartCard } from "./Restart";
+import { DayChips, WhySplit, phaseWeek, usePhaseStatus } from "./Phase";
 import {
   SKILLS,
   type ContentTotals,
@@ -168,12 +169,14 @@ export function PlanScreen(props: {
   onOpenLevels: () => void;
   onOpenData: () => void;
 }) {
-  const { t, formatHours, formatBand, formatShortDate, lang } = useI18n();
+  const { t, formatHours, formatBand, formatDate, formatShortDate, lang } = useI18n();
   const [summary, setSummary] = useState<PlanSummary | null>(null);
   const [today, setToday] = useState<DayPlan | null>(null);
   const [week, setWeek] = useState<DayPlan[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [formatSet, setFormatSet] = useState(true);
+  const [later, setLater] = useState<DayPlan[]>([]);
+  const { status } = usePhaseStatus();
 
   const load = useCallback(async () => {
     try {
@@ -187,9 +190,10 @@ export function PlanScreen(props: {
       setToday(d);
       setFormatSet(!!settings.exam_format);
       const days = await Promise.all(
-        [1, 2, 3, 4, 5, 6].map((n) => api.planDay(dayKey(addDays(new Date(), n)), iso)),
+        [1, 2, 3, 4, 5, 6, 7, 8].map((n) => api.planDay(dayKey(addDays(new Date(), n)), iso)),
       );
-      setWeek(days);
+      setWeek(days.slice(0, 6));
+      setLater(days.slice(6)); // v0.0.20: «اللي جاي»
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
     }
@@ -235,51 +239,48 @@ export function PlanScreen(props: {
   const doneTasks = todayTasks.filter((x) => x.status === "done").length;
   const weekday = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { weekday: "long" });
 
+  const levelup = (status?.phase ?? summary.phase) === "levelup";
+  const days = [today, ...week];
+  const firstStudy = days.find((d) => d.tasks.length > 0 && d.kind === "study");
+  const subtitle = status
+    ? status.phase === "levelup"
+      ? [
+          t("ph_phase_1_name"),
+          status.levelup_weeks !== null
+            ? t("ph_week_of_est", { n: phaseWeek(status.since), w: status.levelup_weeks })
+            : t("ph_week_n", { n: phaseWeek(status.since) }),
+          status.next_checkpoint
+            ? t("ph_plan_next_check", { d: formatShortDate(status.next_checkpoint) })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : [
+          t("ph_phase_2_name"),
+          summary.week_plan.weeks && summary.week_plan.current !== null
+            ? t("ph_week_of", {
+                n: Math.min(summary.week_plan.current + 1, summary.week_plan.weeks),
+                m: summary.week_plan.weeks,
+              })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+    : "";
+
   return (
     <div className="page wide stack-lg">
-      <section className="hero hero-plan">
+      <header className="page-head">
         <div className="stack-xs">
-          <span className="hero-kicker">
-            <Icon name="route" color="#FFFFFF" /> {t("plan_title")}
-          </span>
-          {summary.total_hours !== null ? (
-            <>
-              <h1>
-                {t("plan_hours_headline", {
-                  total: Math.round(total),
-                  from: formatBand(summary.current_overall),
-                  to: formatBand(summary.target_overall),
-                })}
-              </h1>
-              <p>
-                {t("plan_hours_rule", {
-                  gap: (summary.gap_bands ?? 0).toFixed(2).replace(/\.?0+$/, ""),
-                  h: summary.hours_per_band,
-                })}
-              </p>
-            </>
-          ) : (
-            <h1>{t("plan_need_level")}</h1>
-          )}
+          <h1>{t("nav_plan")}</h1>
+          <p className="muted">{subtitle}</p>
         </div>
-        {summary.total_hours !== null && (
-          <div className="hero-progress">
-            <div className="hero-numbers">
-              <span>
-                <strong dir="ltr">{done.toFixed(1)}</strong> {t("plan_done_h")}
-              </span>
-              <span>
-                <strong dir="ltr">{Math.max(0, total - done).toFixed(0)}</strong>{" "}
-                {t("plan_left_h")}
-              </span>
-            </div>
-            <div className="meter meter-light" aria-hidden="true">
-              <span style={{ width: `${pct}%` }} />
-            </div>
-            <span className="small">{t("plan_estimate_note")}</span>
-          </div>
+        {levelup && (
+          <span className="ph-chip lock">
+            <Icon name="lock" size={14} /> {t("ph_prep_locked")}
+          </span>
         )}
-      </section>
+      </header>
 
       {!formatSet && (
         <section className="card notice stack">
@@ -296,7 +297,61 @@ export function PlanScreen(props: {
         </section>
       )}
 
-      <WeeksStrip plan={summary.week_plan} />
+      <section className="card stack">
+        <div className="card-head">
+          <h2>{t("ph_this_week")}</h2>
+          <span className="muted small">
+            <bdi dir="ltr">{formatHM(summary.daily_minutes)}</bdi> · {t("ph_days_a_week", { n: summary.weekdays.length })}
+          </span>
+        </div>
+        <div className="ph-week">
+          {days.map((d, i) => (
+            <div key={d.date} className={`ph-wday kind-${d.kind}${i === 0 ? " today" : ""}`}>
+              <div className="row">
+                <strong className="grow">{weekday.format(new Date(`${d.date}T12:00:00`))}</strong>
+                <span className="muted small">{formatShortDate(d.date)}</span>
+              </div>
+              {d.tasks.length > 0 ? (
+                <DayChips tasks={d.tasks} />
+              ) : (
+                <span className="muted small">{t(`kind_${d.kind}`)}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="ph-grid">
+        <WhySplit tasks={firstStudy?.tasks ?? []} phase={levelup ? "levelup" : "examprep"} />
+        <article className="card stack">
+          <h2>{t("ph_coming")}</h2>
+          <div className="ph-next">
+            {later.map((d) => (
+              <div key={d.date} className={`ph-wday kind-${d.kind}`}>
+                <div className="row">
+                  <strong className="grow">{weekday.format(new Date(`${d.date}T12:00:00`))}</strong>
+                  <span className="muted small">{formatShortDate(d.date)}</span>
+                </div>
+                {d.tasks.length > 0 ? (
+                  <DayChips tasks={d.tasks} />
+                ) : (
+                  <span className="muted small">{t(`kind_${d.kind}`)}</span>
+                )}
+              </div>
+            ))}
+            {levelup && status?.next_checkpoint && (
+              <div className="ph-wday ph-check-day">
+                <strong>{formatDate(status.next_checkpoint)}</strong>
+                <strong className="ph-check-name">{t("ph_checkpoint")}</strong>
+                <span className="muted small">{t("ph_check_day_line")}</span>
+              </div>
+            )}
+          </div>
+          <p className="muted small">{t(levelup ? "ph_coming_note_levelup" : "ph_coming_note_examprep")}</p>
+        </article>
+      </div>
+
+      {!levelup && <WeeksStrip plan={summary.week_plan} />}
       <ContentCard content={summary.content} />
 
       <Feasibility
@@ -331,6 +386,29 @@ export function PlanScreen(props: {
 
         <article className="card stack">
           <h2>{t("plan_road")}</h2>
+          {summary.total_hours !== null ? (
+            <div className="stack-xs">
+              <strong>
+                {t("plan_hours_headline", {
+                  total: Math.round(total),
+                  from: formatBand(summary.current_overall),
+                  to: formatBand(summary.target_overall),
+                })}
+              </strong>
+              <div className="meter" aria-hidden="true">
+                <span style={{ width: `${pct}%` }} />
+              </div>
+              <span className="muted small">
+                {t("ph_hours_done_left", {
+                  done: done.toFixed(1),
+                  left: Math.max(0, total - done).toFixed(0),
+                })}{" "}
+                · {t("plan_estimate_note")}
+              </span>
+            </div>
+          ) : (
+            <p className="note small">{t("plan_need_level")}</p>
+          )}
           {summary.exam_date ? (
             <Timeline s={summary} />
           ) : (
@@ -344,68 +422,40 @@ export function PlanScreen(props: {
         </article>
       </div>
 
-      <div className="cards-3">
-        <article className="card span-2 stack">
-          <h2>{t("plan_week")}</h2>
-          <div className="week-grid">
-            {week.map((d) => {
-              const minutes = d.tasks.reduce((a, x) => a + x.planned_minutes, 0);
-              return (
-                <div key={d.date} className={`week-day kind-${d.kind}`}>
-                  <span className="strong">{weekday.format(new Date(`${d.date}T12:00:00`))}</span>
-                  <span className="muted small">{formatShortDate(d.date)}</span>
-                  <span className="small">{t(`kind_${d.kind}`)}</span>
-                  {minutes > 0 && (
-                    <>
-                      <span className="small" dir="ltr">
-                        {formatHM(minutes)}
-                      </span>
-                      <span className="cat-dots">
-                        {d.tasks.map((x, i) => (
-                          <i key={i} style={{ background: CATEGORY_COLOR[x.category] }} />
-                        ))}
-                      </span>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </article>
-
-        <article className="card stack">
-          <h2>{t("plan_gaps")}</h2>
-          <ul className="split-list">
-            {SKILLS.map((s) => (
-              <li key={s}>
-                <Icon name={SKILL_STYLE[s].icon} color={SKILL_STYLE[s].color} />
-                <span className="grow">{t(`skill_${s}`)}</span>
-                <span dir="ltr">
-                  {summary.skill_gaps[s] === null ? "—" : `+${summary.skill_gaps[s]!.toFixed(1)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
+      <article className="card stack">
+        <h2>{t("plan_gaps")}</h2>
+        <ul className="split-list">
+          {SKILLS.map((s) => (
+            <li key={s}>
+              <Icon name={SKILL_STYLE[s].icon} color={SKILL_STYLE[s].color} />
+              <span className="grow">{t(`skill_${s}`)}</span>
+              <span dir="ltr">
+                {summary.skill_gaps[s] === null ? "—" : `+${summary.skill_gaps[s]!.toFixed(1)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {summary.focus_skill && (
           <p className="muted small">
             {t("plan_focus_week", { skill: t(`skill_${summary.focus_skill}`) })}
           </p>
+        )}
+        <p className="muted small">
+          {t("plan_daily_now", { hours: formatHours(summary.daily_minutes) })}
+        </p>
+        {summary.spelling_weekdays.length > 0 && levelup && (
           <p className="muted small">
-            {t("plan_daily_now", { hours: formatHours(summary.daily_minutes) })}
+            {t("plan_spelling_days", {
+              days: summary.spelling_weekdays
+                .map((d) => weekday.format(new Date(2026, 10, 1 + d))) // 1 Nov 2026 = Sunday
+                .join(t("list_and")),
+            })}
           </p>
-          {summary.spelling_weekdays.length > 0 && summary.phase !== "exam" && (
-            <p className="muted small">
-              {t("plan_spelling_days", {
-                days: summary.spelling_weekdays
-                  .map((d) => weekday.format(new Date(2026, 10, 1 + d))) // 1 Nov 2026 = Sunday
-                  .join(t("list_and")),
-              })}
-            </p>
-          )}
-          <button className="btn small self-start" onClick={props.onOpenSettings}>
-            {t("plan_change")}
-          </button>
-        </article>
-      </div>
+        )}
+        <button className="btn small self-start" onClick={props.onOpenSettings}>
+          {t("plan_change")}
+        </button>
+      </article>
 
       <RestartCard
         profile={props.profile}
@@ -421,13 +471,14 @@ export function PlanScreen(props: {
   );
 }
 
-const WEEK_TYPES = ["devL", "devR", "listening", "reading", "writing", "speaking"] as const;
-const PLAN_NOTES = ["no_consolidation", "squeezed", "short_plan"] as const;
+const WEEK_TYPES = ["listening", "reading", "writing", "speaking"] as const;
+const PLAN_NOTES = ["no_consolidation", "squeezed"] as const;
 
-/** Dalilk's method week by week (planner-4), this week highlighted, cuts explained. */
+/** Exam prep week by week (Dalilk's order), this week highlighted, cuts explained. */
 function WeeksStrip(props: { plan: WeekPlan }) {
   const { t } = useI18n();
   const { plan } = props;
+  const current = plan.current ?? -1;
   return (
     <section className="card stack">
       <h2 className="row">
@@ -441,7 +492,7 @@ function WeeksStrip(props: { plan: WeekPlan }) {
             <li
               key={i}
               className={`week-chip wk-${type}${round === "2" ? " wk-round2" : ""}${
-                i === plan.current ? " now" : i < plan.current ? " past" : ""
+                i === current ? " now" : i < current ? " past" : ""
               }`}
             >
               <span className="week-n">{i + 1}</span>
@@ -453,7 +504,7 @@ function WeeksStrip(props: { plan: WeekPlan }) {
       </ol>
       {PLAN_NOTES.filter((n) => plan.notes.includes(n)).map((n) => (
         <p key={n} className="note small">
-          {t(`plan_note_${n}`, { w: plan.weeks })}
+          {t(`plan_note_${n}`, { w: plan.weeks ?? 0 })}
         </p>
       ))}
     </section>

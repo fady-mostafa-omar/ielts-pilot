@@ -260,6 +260,32 @@ const PATHS = {
       <path d="M15 7h6v6" />
     </>
   ),
+  // v0.0.20 (D-051): the two phases
+  lock: (
+    <>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </>
+  ),
+  alert: (
+    <>
+      <path d="M12 3l10 18H2z" />
+      <path d="M12 10v5" />
+      <path d="M12 18v.5" />
+    </>
+  ),
+  gate: (
+    <>
+      <path d="M4 21V5l8-3 8 3v16" />
+      <path d="M9 21v-6h6v6" />
+    </>
+  ),
+  redo: (
+    <>
+      <path d="M20 12a8 8 0 1 1-3-6.3" />
+      <path d="M20 4v5h-5" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

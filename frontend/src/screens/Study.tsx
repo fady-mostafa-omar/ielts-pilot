@@ -29,7 +29,7 @@ import { formatClock } from "../plan";
 import {
   ListeningSide,
   PlayerBar,
-  STAGE_MINUTES,
+  stageMinutesOf,
   STEP_SHOWS_TRANSCRIPT,
   usePodcast,
   type ListenStep,
@@ -43,7 +43,9 @@ import type {
   PodcastFeed,
   Resource,
   ResourceSkill,
+  SpeakTopic,
   StudySession,
+  WriteGenre,
 } from "../types";
 
 export interface StudyTarget {
@@ -62,8 +64,14 @@ export interface StudyTarget {
   labParts?: (1 | 2 | 3)[]; // v0.0.13: speaking parts the task practises
   labTest?: boolean; // v0.0.14: the lab's question comes from a named test (D-044)
   labStep?: string; // v0.0.19: a warm-up step on the ladder, e.g. "B-T2" (D-050)
+  labLang?: LangTask; // v0.0.20: level-up — language at your level, not the exam (D-051)
   queue?: QueueContent; // planner-4: videos / novel / practice tests opened directly
 }
+
+/** v0.0.20 (D-051): a level-up writing or speaking task. */
+export type LangTask =
+  | { kind: "writing"; genre: WriteGenre; words: [number, number] }
+  | { kind: "speaking"; topic: SpeakTopic; seconds: number };
 
 export interface FocusOptions {
   task: PlanTask;
@@ -502,12 +510,14 @@ export function StudyScreen(props: {
   const onNovelPage = useNovelPage(currentItem?.kind === "novel" ? currentItem : null);
   // v0.0.10: every speaking task starts with a one-minute recording (owner, 2026-11-03)
   // (v0.0.13: the short Part 1 / Part 2 lab tasks record in the lab itself;
-  //  v0.0.19: so does the daily warm-up, S-STEP — no second recording before it)
+  //  v0.0.19: so does the daily warm-up, S-STEP — no second recording before it;
+  //  v0.0.20: and level-up's speaking task, S-LANG)
   const [recorded, setRecorded] = useState(
     !(focus && (study.activityCode ?? "").startsWith("S-")) ||
       study.activityCode === "S-P1" ||
       study.activityCode === "S-P2" ||
-      study.activityCode === "S-STEP",
+      study.activityCode === "S-STEP" ||
+      study.activityCode === "S-LANG",
   );
   const videoPosition = useVideoEnded(currentItem, onVideoEnded);
   // v0.0.16 (owner, 2026-11-04): a video once seen never comes back, so every day brings
@@ -653,7 +663,7 @@ export function StudyScreen(props: {
         queueContent?.kind === "videos"
           ? queue.finishedSeconds + partial
           : study.podcast
-            ? stagesDone * STAGE_MINUTES * 60
+            ? stagesDone * stageMinutesOf(study.podcast) * 60
             : 0;
       const extra = Math.floor((auto - seconds) / 60 - focus.task.done_minutes);
       if (extra >= 1) {
@@ -1031,6 +1041,7 @@ export function StudyScreen(props: {
                   opened={openedWriting}
                   onChanged={labChanged}
                   step={study.labStep ?? null}
+                  lang={study.labLang?.kind === "writing" ? study.labLang : null}
                 />
               </div>
             )}
@@ -1065,6 +1076,7 @@ export function StudyScreen(props: {
                       test={labTest.test}
                       onShowQuestion={showPage}
                       step={study.labStep ?? null}
+                      lang={study.labLang?.kind === "speaking" ? study.labLang : null}
                     />
                   )}
                 />

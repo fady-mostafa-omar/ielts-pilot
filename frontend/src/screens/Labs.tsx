@@ -26,6 +26,8 @@ import {
   copyAndOpen,
   copyOnly,
   ERROR_CODES,
+  languageSpeakingPrompt,
+  languageWritingPrompt,
   readModelAnswer,
   readTutorExtras,
   readTutorReply,
@@ -46,7 +48,9 @@ import type {
   MistakeInput,
   SpeakingAttempt,
   SpeakingCriterion,
+  SpeakTopic,
   TutorSite,
+  WriteGenre,
   WritingAttempt,
 } from "../types";
 import { useRecorder } from "./Recorder";
@@ -181,6 +185,9 @@ function SessionCard(props: {
         <Icon name="external" size={14} /> {t("lab_copy_starter", { site: name })}
       </button>
       {copied === true && <p className="ok small">✓ {t("lab_starter_copied", { site: name })}</p>}
+      <p className="small ready-line">
+        <Icon name="info" size={14} /> {t("lab_ready_line", { site: name })}
+      </p>
       {copied === false && <p className="error-box small">{t("tutor_copy_failed")}</p>}
     </section>
   );
@@ -1032,11 +1039,14 @@ export function WritingLab(props: {
   onShowQuestion?: () => void;
   onNextQuestion?: () => void; // a new answer: the next named question
   step?: string | null; // v0.0.19: a warm-up on the ladder, e.g. "B-T2" (D-050)
+  // v0.0.20 (D-051): level-up — one paragraph at your level, no clock, practice marks only
+  lang?: { genre: WriteGenre; words: [number, number] } | null;
 }) {
   const { t } = useI18n();
   const { learner, site } = useLearner("writing");
   const ws = writingStep(props.step);
-  const [task, setTask] = useState<0 | 1 | 2>(ws?.task ?? props.task ?? 2);
+  const lang = props.lang ?? null;
+  const [task, setTask] = useState<0 | 1 | 2>(lang ? 0 : (ws?.task ?? props.task ?? 2));
   const [attempt, setAttempt] = useState<WritingAttempt | null>(null);
   const [prompt, setPrompt] = useState("");
   const [text, setText] = useState("");
@@ -1052,9 +1062,10 @@ export function WritingLab(props: {
   const test = props.test ?? null;
   // the named question: the answer's own once it exists, otherwise the next one
   const testTitle = attempt ? attempt.test_title : task !== 0 ? (test?.title ?? null) : null;
-  const limit = ws ? ws.minutes * 60 : (LIMITS[task] ?? 0);
+  const limit = lang ? 0 : ws ? ws.minutes * 60 : (LIMITS[task] ?? 0);
   const words = countWords(text);
-  const min = ws ? ws.words[0] : (MIN_WORDS[task] ?? 0);
+  const range = lang ? lang.words : ws ? ws.words : null;
+  const min = range ? range[0] : (MIN_WORDS[task] ?? 0);
   const name = TUTOR_SITES[site].name;
   const info = useReply(reply);
 
@@ -1101,7 +1112,7 @@ export function WritingLab(props: {
           prompt,
           props.planTaskId,
           task !== 0 && !ws ? (test?.key ?? null) : null,
-          ws?.id ?? null,
+          ws?.id ?? (lang ? `L-${lang.genre}` : null),
         )
         .then((a) => {
           setAttempt(a);
@@ -1109,7 +1120,7 @@ export function WritingLab(props: {
         });
     }
     return creating.current;
-  }, [attempt, task, prompt, props.planTaskId, test, ws]);
+  }, [attempt, task, prompt, props.planTaskId, test, ws, lang]);
 
   // autosave a moment after the last change
   useEffect(() => {
@@ -1163,17 +1174,22 @@ export function WritingLab(props: {
     { key: "coherence", label: "CC", name: "Coherence and Cohesion" },
     { key: "lexical", label: "LR", name: "Lexical Resource" },
     { key: "grammar", label: "GRA", name: "Grammatical Range and Accuracy" },
-  ].filter((c) => !ws || ws.marks.includes(c.key as WritingStep["marks"][number]));
-  const tutor = task !== 0;
+  ]
+    .filter((c) => !ws || ws.marks.includes(c.key as WritingStep["marks"][number]))
+    .filter((c) => !lang || c.key === "lexical" || c.key === "grammar");
+  const tutor = task !== 0 || !!lang;
+  const practice = !!ws || !!lang; // approximate marks, never a level
 
   const pdf = () => {
     if (!attempt || !learner) return null;
     const marks = criteria.map((c) => scores[c.key]).filter((v) => v !== undefined);
     const doc: AnswerDoc = {
       skill: "writing",
-      label: ws
-        ? `Writing Task ${task} · ${t("pdf_warmup", { stage: t(`stage_${ws.stage}` as "stage_A") })}`
-        : `Writing Task ${task}`,
+      label: lang
+        ? t("lab_lang_writing", { genre: t(`genre_${lang.genre}`) })
+        : ws
+          ? `Writing Task ${task} · ${t("pdf_warmup", { stage: t(`stage_${ws.stage}` as "stage_A") })}`
+          : `Writing Task ${task}`,
       testTitle: attempt.test_title,
       day: new Date(attempt.submitted_at ?? attempt.created_at),
       target: learner.target,
@@ -1207,7 +1223,13 @@ export function WritingLab(props: {
             ))}
           </div>
         ) : (
-          <strong>{task === 0 ? t("lab_free_writing") : `Task ${task}`}</strong>
+          <strong>
+            {lang
+              ? t("lab_lang_writing", { genre: t(`genre_${lang.genre}`) })
+              : task === 0
+                ? t("lab_free_writing")
+                : `Task ${task}`}
+          </strong>
         )}
         {props.count > 1 && (
           <span className="pill">{t("lab_answer_of", { n: number, m: props.count })}</span>
@@ -1234,14 +1256,20 @@ export function WritingLab(props: {
           no={1}
           site={site}
           hint={
-            testTitle
-              ? t("lab_session_hint_named", { site: name })
-              : ws
-                ? t("lab_session_hint_step", { site: name })
-                : t("lab_session_hint_writing", { site: name, task })
+            lang
+              ? t("lab_session_hint_lang", { site: name })
+              : testTitle
+                ? t("lab_session_hint_named", { site: name })
+                : ws
+                  ? t("lab_session_hint_step", { site: name })
+                  : t("lab_session_hint_writing", { site: name, task })
           }
           prompt={() =>
-            learner ? writingSessionPrompt(task as 1 | 2, learner, testTitle, ws) : null
+            !learner
+              ? null
+              : lang
+                ? languageWritingPrompt(lang.genre, lang.words, learner)
+                : writingSessionPrompt(task as 1 | 2, learner, testTitle, ws)
           }
         />
       )}
@@ -1272,7 +1300,7 @@ export function WritingLab(props: {
           <span className="spacer" />
           {min > 0 && (
             <span className={`pill ${words >= min ? "pill-ok" : ""}`} dir="ltr">
-              {words} / {ws ? `${ws.words[0]}–${ws.words[1]}` : min} {t("pad_words")}
+              {words} / {range ? `${range[0]}–${range[1]}` : min} {t("pad_words")}
             </span>
           )}
         </div>
@@ -1349,8 +1377,8 @@ export function WritingLab(props: {
             scores={scores}
             overall={attempt.tutor_overall ?? info.overall}
             saved={attempt.tutor_overall !== null}
-            note={ws ? t("approx_note") : t("lab_scores_note", { site: name })}
-            warmup={!!ws}
+            note={practice ? t("approx_note") : t("lab_scores_note", { site: name })}
+            warmup={practice}
             onSave={async (s, overall) => {
               const a = await api.writingPatch(attempt.id, { scores: s, tutor_overall: overall });
               setAttempt(a);
@@ -1381,6 +1409,7 @@ export function WritingLab(props: {
             build={pdf}
             onSaved={(file) => patch({ pdf_file: file })}
           />
+          {!lang && (
           <details className="lab-card">
             <summary>{t("chk_title")}</summary>
             <p className="muted small">{t("chk_note")}</p>
@@ -1406,6 +1435,7 @@ export function WritingLab(props: {
               </div>
             ))}
           </details>
+          )}
         </>
       )}
 
@@ -1471,11 +1501,14 @@ export function SpeakingLab(props: {
   test?: ContentItem | null; // v0.0.14: the named test whose questions are answered
   onShowQuestion?: () => void;
   step?: string | null; // v0.0.19: a warm-up on the ladder, e.g. "A-P1" (D-050)
+  // v0.0.20 (D-051): level-up — one question about your life, a short answer, no exam timing
+  lang?: { topic: SpeakTopic; seconds: number } | null;
 }) {
   const { t } = useI18n();
   const { learner, site: defaultSite } = useLearner("speaking");
   const [site, pickSite] = useSpeakingSite(defaultSite);
   const ss = speakingStep(props.step);
+  const lang = props.lang ?? null;
   const [round, setRound] = useState(0); // a step's questions, one at a time
   const parts = props.parts && props.parts.length ? props.parts : ([1, 2, 3] as const);
   const stepPart = ss ? ss.parts[Math.min(round, ss.parts.length - 1)] : null;
@@ -1485,7 +1518,14 @@ export function SpeakingLab(props: {
   useEffect(() => {
     if (stepPart) setPart(stepPart);
   }, [stepPart]);
-  const limit = ss ? (part === 3 ? 75 : ss.limitSeconds) : SPEAK_LIMIT;
+  // level-up: room for twice the asked length, so nothing is cut while learning
+  const limit = lang
+    ? Math.max(30, lang.seconds * 2)
+    : ss
+      ? part === 3
+        ? 75
+        : ss.limitSeconds
+      : SPEAK_LIMIT;
   const [prompt, setPrompt] = useState("");
   const [prep, setPrep] = useState<number | null>(null);
   const [transcript, setTranscript] = useState("");
@@ -1546,8 +1586,8 @@ export function SpeakingLab(props: {
         self_rating: ratingRef.current as Record<string, number>,
         notes,
         plan_task_id: props.planTaskId,
-        test_key: ss ? null : (test?.key ?? null),
-        step: ss?.id ?? null,
+        test_key: ss || lang ? null : (test?.key ?? null),
+        step: ss?.id ?? (lang ? `L-${lang.topic}` : null),
       })
       .then((a) => {
         setAttempt(a);
@@ -1646,7 +1686,9 @@ export function SpeakingLab(props: {
   return (
     <div className="lab">
       <header className="lab-head">
-        {ss ? (
+        {lang ? (
+          <strong>{t("lab_lang_speaking", { topic: t(`topic_${lang.topic}`) })}</strong>
+        ) : ss ? (
           <strong>Part {part}</strong>
         ) : (
         <div className="seg" role="radiogroup" aria-label={t("lab_part")}>
@@ -1666,7 +1708,9 @@ export function SpeakingLab(props: {
         )}
         <span className="spacer" />
         <span className="muted small">
-          {ss
+          {lang
+            ? t("lab_lang_rule", { s: lang.seconds })
+            : ss
             ? ss.prepSeconds && part === 2
               ? t("lab_step_rule_prep", { prep: formatClock(ss.prepSeconds), limit: formatClock(limit) })
               : t("lab_step_rule", { limit: formatClock(limit) })
@@ -1682,14 +1726,20 @@ export function SpeakingLab(props: {
         no={1}
         site={site}
         hint={
-          testTitle
-            ? t("lab_session_hint_named_speaking", { site: name, part })
-            : ss
-              ? t("lab_session_hint_step", { site: name })
-              : t("lab_session_hint_speaking", { site: name, part })
+          lang
+            ? t("lab_session_hint_lang", { site: name })
+            : testTitle
+              ? t("lab_session_hint_named_speaking", { site: name, part })
+              : ss
+                ? t("lab_session_hint_step", { site: name })
+                : t("lab_session_hint_speaking", { site: name, part })
         }
         prompt={() =>
-          learner ? speakingSessionPrompt(part, learner, ss ? null : testTitle, ss) : null
+          !learner
+            ? null
+            : lang
+              ? languageSpeakingPrompt(lang.topic, lang.seconds, learner)
+              : speakingSessionPrompt(part, learner, ss ? null : testTitle, ss)
         }
       >
         <label className="row wrap small tutor-pick">

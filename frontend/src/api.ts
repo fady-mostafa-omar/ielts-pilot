@@ -12,6 +12,8 @@ import type {
   PodcastFeed,
   PlanSummary,
   PlanTask,
+  PhaseStatus,
+  PlanPhase,
   Skill,
   LevelEntry,
   Levels,
@@ -174,6 +176,10 @@ export const api = {
     request<PlanSummary>(
       `plan/summary?today=${today}&tz=${new Date().getTimezoneOffset()}`,
     ),
+  // v0.0.20 (D-051): the phase, the gate and the checkpoints
+  phase: (today: string) => request<PhaseStatus>(`phase?today=${today}`),
+  setPhase: (phase: PlanPhase, today: string) =>
+    request<PhaseStatus>("phase", json("POST", { phase, today })),
   planDay: (date: string, today: string) =>
     request<DayPlan>(`plan/day?date=${date}&today=${today}`),
   taskStart: (id: number) => request<PlanTask>(`plan/tasks/${id}/start`, { method: "POST" }),

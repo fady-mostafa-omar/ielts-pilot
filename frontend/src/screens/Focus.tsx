@@ -7,11 +7,13 @@ import { Confetti } from "../charts";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { formatHM, todayIso } from "../plan";
-import type { AppSettings, DayKind, PlanTask, Resource } from "../types";
+import type { AppSettings, DayKind, PlanTask, Profile, Resource } from "../types";
+import { CheckpointView } from "./Phase";
 import { isQueueContent, NOVEL_MINUTES } from "./ContentQueue";
 import { Interlude, interludeSeconds } from "./Interlude";
 import { podcastFeedOf } from "./Library";
-import { STAGE_MINUTES } from "./Listening";
+import { stageMinutesOf } from "./Listening";
+import { STORY_SOURCES } from "../phase";
 import { StudyScreen, type StudyTarget } from "./Study";
 
 function targetFor(task: PlanTask, resource: Resource | null): StudyTarget {
@@ -42,6 +44,45 @@ function targetFor(task: PlanTask, resource: Resource | null): StudyTarget {
       activityCode: task.activity_code,
       timer: true,
       cards: content.deck,
+    };
+  }
+  if (content?.kind === "writing" && "phase" in content) {
+    // v0.0.20 (D-051): level-up — a paragraph at your level in the writing lab
+    return {
+      title: task.title,
+      target: null,
+      resource: null,
+      skill: "writing",
+      activityCode: task.activity_code,
+      timer: true,
+      lab: "writing",
+      labTask: 0,
+      labCount: 1,
+      labLang: { kind: "writing", genre: content.genre, words: content.words },
+    };
+  }
+  if (content?.kind === "speaking" && "phase" in content) {
+    return {
+      title: task.title,
+      target: null,
+      resource: null,
+      skill: "speaking",
+      activityCode: task.activity_code,
+      timer: true,
+      lab: "speaking",
+      labParts: [1],
+      labLang: { kind: "speaking", topic: content.topic, seconds: content.seconds },
+    };
+  }
+  if (content?.kind === "story") {
+    // v0.0.20: a story at your band, opened on its own site
+    return {
+      title: task.title,
+      target: { url: STORY_SOURCES[content.source].url },
+      resource: null,
+      skill: "reading",
+      activityCode: task.activity_code,
+      timer: true,
     };
   }
   if (content?.kind === "writing" && content.task !== 0) {
@@ -80,7 +121,7 @@ function targetFor(task: PlanTask, resource: Resource | null): StudyTarget {
       activityCode: task.activity_code,
       timer: true,
       podcast: feed,
-      podcastStages: Math.max(1, Math.round(task.planned_minutes / STAGE_MINUTES)),
+      podcastStages: Math.max(1, Math.round(task.planned_minutes / stageMinutesOf(feed))),
     };
   }
   return {
@@ -101,9 +142,9 @@ function targetFor(task: PlanTask, resource: Resource | null): StudyTarget {
     ...(content?.kind === "speaking" || task.activity_code === "S-PRAC"
       ? {
           lab: "speaking" as const,
-          labParts: content?.kind === "speaking" ? content.parts : undefined,
-          labTest: content?.kind === "speaking" && content.test === true,
-          labStep: content?.kind === "speaking" ? content.step : undefined,
+          labParts: content?.kind === "speaking" && "parts" in content ? content.parts : undefined,
+          labTest: content?.kind === "speaking" && "test" in content && content.test === true,
+          labStep: content?.kind === "speaking" && "step" in content ? content.step : undefined,
         }
       : {}),
   };
@@ -145,8 +186,12 @@ export function nextTask(tasks: PlanTask[]): PlanTask | null {
 export function FocusRunner(props: {
   keepSignIn: boolean;
   settings: AppSettings;
+  profile: Profile;
   onExit: () => void;
   onOpenLibrary: () => void;
+  onDetailed: () => void;
+  onOpenPlan: (restart?: boolean) => void;
+  onOpenProfile: () => void;
 }) {
   const { t } = useI18n();
   const today = todayIso();
@@ -294,6 +339,30 @@ export function FocusRunner(props: {
   const resource = current.resource_id ? (resources.get(current.resource_id) ?? null) : null;
   const sinceBreak = cumulative - lastBreakAt;
 
+  if (current.content?.kind === "checkpoint") {
+    // v0.0.20 (D-051): Dalilk's two quick tests again, then the decision; the time spent
+    // counts like any task's
+    return (
+      <CheckpointTask
+        key={current.id}
+        task={current}
+        index={index}
+        total={tasks.length}
+        profile={props.profile}
+        keepSignIn={props.keepSignIn}
+        onDetailed={props.onDetailed}
+        onOpenPlan={props.onOpenPlan}
+        onOpenProfile={props.onOpenProfile}
+        onExit={() => void exit()}
+        onNext={async () => {
+          await api.taskDone(current.id);
+          await load();
+          if (pauseSeconds > 0) setInterlude(true);
+        }}
+      />
+    );
+  }
+
   return (
     <StudyScreen
       key={current.id}
@@ -322,5 +391,64 @@ export function FocusRunner(props: {
         onToggleFullScreen: () => void toggleFullScreen(),
       }}
     />
+  );
+}
+
+function CheckpointTask(props: {
+  task: PlanTask;
+  index: number;
+  total: number;
+  profile: Profile;
+  keepSignIn: boolean;
+  onDetailed: () => void;
+  onOpenPlan: (restart?: boolean) => void;
+  onOpenProfile: () => void;
+  onExit: () => void;
+  onNext: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [started] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false);
+  const finish = async () => {
+    setBusy(true);
+    try {
+      const minutes = Math.round((Date.now() - started) / 60_000);
+      const extra = Math.min(minutes, props.task.planned_minutes * 2) - props.task.done_minutes;
+      if (extra >= 1) {
+        await api
+          .logManual("general", new Date(Date.now() - extra * 60_000), extra, "", props.task.id)
+          .catch(() => undefined);
+      }
+      await props.onNext();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="main-scroll ph-focus">
+      <div className="row wrap ph-focus-head">
+        <span className="pill pill-focus">{t("focus_task_of", { n: props.index + 1, total: props.total })}</span>
+        <span className="spacer" />
+        <button className="btn" onClick={props.onExit}>
+          {t("focus_exit")}
+        </button>
+      </div>
+      <CheckpointView
+        profile={props.profile}
+        keepSignIn={props.keepSignIn}
+        onDetailed={props.onDetailed}
+        onOpenPlan={props.onOpenPlan}
+        onOpenProfile={props.onOpenProfile}
+        footer={(decided) =>
+          decided && (
+            <div>
+              <button className="btn primary big-btn" disabled={busy} onClick={() => void finish()}>
+                {t("ph_check_done")} <Icon name="arrowLeft" size={16} className="flip-ltr" />
+              </button>
+            </div>
+          )
+        }
+      />
+    </div>
   );
 }

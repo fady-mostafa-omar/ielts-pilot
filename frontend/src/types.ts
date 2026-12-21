@@ -124,6 +124,44 @@ export interface AppSettings {
   interlude_seconds: number | null; // pause between tasks, 0 = off
   exam_format: ExamFormat | null; // D-037, asked in setup
   tutor: TutorSite | null; // D-042: where the copied tutor prompt is pasted
+  // v0.0.20 (D-051): the phase chosen (null: follow the gate), since when, and the
+  // one-time «know your exam» screen
+  phase: PlanPhase | null;
+  phase_start: string | null;
+  know_exam_seen: boolean | null;
+}
+
+/** v0.0.20 (owner, 2026-12-21, D-051): two phases, never mixed. */
+export type PlanPhase = "levelup" | "examprep";
+
+/** GET /phase: where the learner is and what the gate reads. */
+export interface PhaseStatus {
+  phase: PlanPhase;
+  since: string;
+  derived: boolean; // no phase chosen yet: the gate's answer
+  gate: {
+    level: number | null;
+    source: "detailed" | "dalilk" | "self" | null;
+    detailed: boolean;
+    bands: Record<Skill, number> | null;
+    quick_label: string | null;
+    quick_on: string | null;
+    speaking_label: string | null;
+    speaking_on: string | null;
+  };
+  target: number;
+  margin: number;
+  ready: boolean;
+  gap: number | null;
+  levelup_weeks: number | null;
+  next_checkpoint: string | null;
+  checkpoint_today: boolean;
+  prep_deadline: string | null;
+  min_prep_weeks: number;
+  check_every_weeks: number;
+  can_start_prep: boolean;
+  decision_due: boolean;
+  exam_date: string | null;
 }
 
 export type TutorSite = "chatgpt" | "claude" | "gemini";
@@ -200,7 +238,7 @@ export interface Estimate {
   remaining_hours: number | null;
   skill_gaps: Record<Skill, number | null>;
   exam_weights: Record<Skill, number>;
-  phase: "foundation" | "development" | "exam";
+  phase: PlanPhase;
   daily_minutes: number;
   split: Record<SplitKey, number>;
   exam_date: string | null;
@@ -231,7 +269,7 @@ export interface PlanSummary extends Estimate {
   today_kind: DayKind;
   today_minutes: number;
   streak_days: number;
-  focus_skill: Skill;
+  focus_skill: Skill | null; // v0.0.20: none in level-up
   weekdays: number[];
   spelling_weekdays: number[];
   week_plan: WeekPlan;
@@ -402,7 +440,7 @@ export interface UpdateBridge {
   onState(callback: (state: UpdateState) => void): () => void;
 }
 
-export type PodcastFeed = "dalilk_ielts" | "dalilk_english";
+export type PodcastFeed = "dalilk_ielts" | "dalilk_english" | "bbc_6min";
 
 export interface Episode {
   id: number;
@@ -549,7 +587,21 @@ export type TaskContent =
     }
   | { kind: "writing"; task: 0 | 1 | 2; count: number; test?: boolean; step?: string }
   | { kind: "cards"; deck: CardDeck }
-  | { kind: "speaking"; parts: (1 | 2 | 3)[]; test?: boolean; step?: string };
+  | { kind: "speaking"; parts: (1 | 2 | 3)[]; test?: boolean; step?: string }
+  // v0.0.20 (D-051): level-up
+  | { kind: "writing"; phase: "levelup"; genre: WriteGenre; words: [number, number] }
+  | { kind: "speaking"; phase: "levelup"; topic: SpeakTopic; seconds: number }
+  | { kind: "story"; bucket: StoryBucket; source: StorySource }
+  | { kind: "checkpoint" }
+  | { kind: "review"; skill: Skill };
+
+export type WriteGenre = "opinion" | "describe" | "compare" | "story";
+export type SpeakTopic =
+  | "you" | "place" | "person" | "work" | "travel" | "memory" | "hobbies" | "food";
+export type StoryBucket = "b1" | "b2" | "c1";
+export type StorySource =
+  | "bc_story" | "linguapress_inter" | "linguapress_stories" | "linguapress_advanced"
+  | "nation_readers";
 
 export type TestSeries = "samples" | "practice" | "lab";
 
@@ -684,6 +736,11 @@ export interface ContentTotals {
   episode_measured: boolean;
   novel_minutes: number;
   novels: number;
+  story_minutes?: number; // v0.0.20 (D-051)
+  stories?: number;
+  checkpoints?: number;
+  levelup_days?: number;
+  examprep_days?: number;
   videos: number;
   video_hours: number;
   tests: number;
@@ -694,11 +751,12 @@ export interface ContentTotals {
 }
 
 export interface WeekPlan {
-  weeks: number;
+  weeks: number | null; // exam prep's weeks (null: no exam date, level-up stays open)
   default: boolean;
-  sequence: string[]; // "devL:0", "listening:1", …
-  notes: string[]; // no_consolidation, squeezed, short_plan
-  current: number; // index of this week in the sequence
+  sequence: string[]; // "listening:1", … (exam prep only, v0.0.20)
+  notes: string[]; // no_consolidation, squeezed, open_levelup
+  prep_start: string | null; // the first day of exam prep
+  current: number | null; // this week in the sequence (null: still in level-up)
 }
 
 /** v0.0.18: what the app holds (GET /library-summary), our own numbers. */

@@ -14,6 +14,11 @@ const STALE_MS = 12 * 3600 * 1000;
 export const STEPS = [1, 2, 3, 4] as const;
 /** v0.0.10 (owner, 2026-11-03): each stage takes 15 minutes, so a podcast is an hour. */
 export const STAGE_MINUTES = 15;
+/** v0.0.20 (D-051): BBC's 6 Minute English in the same four stages, about 8 minutes each
+ *  (6 + 6 + 12 + 8 for one episode), so a level-up slot holds about two episodes. */
+export function stageMinutesOf(feed: PodcastFeed | null | undefined): number {
+  return feed === "bbc_6min" ? 8 : STAGE_MINUTES;
+}
 export type ListenStep = (typeof STEPS)[number];
 export const STEP_SHOWS_TRANSCRIPT: Record<ListenStep, boolean> = {
   1: false,
@@ -309,6 +314,9 @@ export function ListeningSide(props: {
   const [rating, setRating] = useState<Rating | null>(null);
   const [busy, setBusy] = useState(false);
   const ep = props.episode;
+  // v0.0.20 (D-051): BBC's 6-minute episodes in the same four stages, with their own times
+  const bbc = ep?.feed === "bbc_6min";
+  const k = (key: string) => (bbc ? `${key}_bbc` : key) as "pl_step1";
   const today = props.today;
   const offset = today ? today.start - 1 : 0;
   const podcasts = today ? Math.max(1, Math.ceil((offset + today.total) / 4)) : 0;
@@ -327,13 +335,13 @@ export function ListeningSide(props: {
         <div className="queue-now stack">
           <span className="queue-counter">
             <Icon name="headphones" size={14} />
-            {t("pl_podcast_of", { n: podcastNo, m: podcasts, s: props.step })}
+            {t(k("pl_podcast_of"), { n: podcastNo, m: podcasts, s: props.step })}
           </span>
           <strong className="queue-current" dir="auto">
             {ep.title}
           </strong>
           <span className="muted small">
-            {t("pl_stages_today", { done: Math.min(today.done, today.total), total: today.total })}
+            {t(k("pl_stages_today"), { done: Math.min(today.done, today.total), total: today.total })}
           </span>
           <div className="meter" aria-hidden="true">
             <span style={{ width: `${Math.min(100, (today.done / today.total) * 100)}%` }} />
@@ -370,11 +378,12 @@ export function ListeningSide(props: {
             className={props.step === s ? "on" : s < props.step ? "done" : ""}
             onClick={() => props.onStep(s)}
           >
-            <b>{s}</b> {t(`pl_step${s}`)}
+            <b>{s}</b> {t(k(`pl_step${s}`))}
           </button>
         ))}
       </div>
-      <p className="task-brief">{t(`pl_step${props.step}_do`)}</p>
+      <p className="task-brief">{t(k(`pl_step${props.step}_do`))}</p>
+      {bbc && <p className="muted small">{t("pl_bbc_note")}</p>}
       {props.step === 3 && <CompactRecorder limit={180} label={t("pl_shadow_rec")} />}
       {ep && !ep.transcript_url && <p className="note small">{t("pl_no_transcript")}</p>}
       {ep && props.step < 4 && !todayDone && (

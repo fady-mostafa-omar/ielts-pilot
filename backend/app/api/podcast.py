@@ -16,7 +16,7 @@ from app.podcast import FeedError, parse_feed
 
 router = APIRouter(prefix="/api/v1")
 
-Feed = Literal["dalilk_ielts", "dalilk_english"]
+Feed = Literal["dalilk_ielts", "dalilk_english", "bbc_6min"]
 MAX_FEED_CHARS = 30_000_000
 
 
@@ -59,12 +59,16 @@ def _out(row: PodcastEpisode) -> EpisodeOut:
     data["transcript_url"] = (
         f"https://drive.google.com/file/d/{row.transcript_id}/preview"
         if row.transcript_id
-        else None
+        # v0.0.20: BBC's transcript, worksheet and quiz are on the episode's own page
+        else row.page_url if row.feed == "bbc_6min" else None
     )
     return EpisodeOut(**data)
 
 
-def _order(query):
+def _order(query, feed: str = ""):
+    if feed == "bbc_6min":
+        # v0.0.20: BBC's newest episodes first (their pages carry the transcript)
+        return query.order_by(PodcastEpisode.published_at.desc(), PodcastEpisode.id.desc())
     # numbered episodes in order, then by publication date
     return query.order_by(
         PodcastEpisode.number.is_(None),
@@ -136,7 +140,8 @@ def import_feed(feed: Feed, body: ImportIn, ctx: Ctx) -> dict:
 @router.get("/podcasts/{feed}")
 def list_episodes(feed: Feed, ctx: Ctx) -> dict:
     with ctx.session_factory() as session:
-        rows = session.scalars(_order(select(PodcastEpisode).where(PodcastEpisode.feed == feed)))
+        rows = session.scalars(
+            _order(select(PodcastEpisode).where(PodcastEpisode.feed == feed), feed))
         episodes = [_out(r) for r in rows]
         return {
             "feed": feed,
@@ -159,7 +164,7 @@ def next_episode(feed: Feed, ctx: Ctx) -> EpisodeOut:
             .limit(1)
         ).first()
         row = started or session.scalars(
-            _order(base.where(PodcastEpisode.listened_at.is_(None))).limit(1)
+            _order(base.where(PodcastEpisode.listened_at.is_(None)), feed).limit(1)
         ).first()
         if row is None:
             raise HTTPException(404, {"error": "no_episodes", "message": "nothing left to play"})
