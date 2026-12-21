@@ -257,7 +257,7 @@ The owner's screenshot showed Daily English Listening (DLK-11) opening the old p
 - [x] The exam-date conflict asks: start exam prep anyway, move the exam, or lower the target
 - [x] The tutor's chat in one order (Understood → Ready → one question → answer → marking and model answer), every message ending with "➜ Next:"
 - [x] Stories by band in the library; the plan's week as chips; why the time is shared like this
-- [ ] v0.0.20 published
+- [x] v0.0.20 published (2026-12-21): Windows and Linux CI green, the .deb installed and started on Ubuntu 22.04 and 24.04
 
 ## Next (agreed 2026-12-21, in this order; images first, build after «ابدأ»)
 - **v0.0.21 — writing and speaking in both phases:** level-up's length ladder (15 → 30 → 45 → 60 s); exam prep's learn → see an example → try, questions easy → hard, fading support
